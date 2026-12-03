@@ -51,6 +51,12 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
   `.s` files (`codegen/programs/hello.s`, `emulator/AICodeGen/<name>/<name>.s`); assembled
   `.prg` images are git-ignored (regenerated). Run on hardware/SD via `BRUN NAME.PRG <org>`,
   or in the browser via **Load .PRG** / **Assemble & Run**.
+  Card names are FAT 8.3. The file a session `BRUN`s carries its load address in the
+  8-character base name as four uppercase hex digits, with leading zeros:
+  `SHAM0800.PRG` is the Shamus loader and `BRUN SHAM0800.PRG 0800` loads it at `$0800`.
+  Files that are not that initial `BRUN` (snapshots, disk images, save data) are 8.3
+  only and do not embed an address (`SNAP.BIN`, `GAME.BIN`). Folders already described
+  below predate this rule; apply it when preparing a card for the machine and for new ports.
 - **Archon compatibility experiment:** an image-specific, disk-only adapter for the
   owner-supplied WOZ2 with SHA-256
   `a7722abdfc42ef7372b5183283b6f55464c3817b1c855256186cb5c30e600c8d`.
@@ -575,6 +581,174 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
     BASIC overlay off so `$9000-$BFFF` is the program. No ROM, VM, web bridge
     or hardware change. The game runs at the 3RIC clock.
   - **Acceptance and limits:** see [`docs/porting-logs/sargon-iii.md`](../docs/porting-logs/sargon-iii.md).
+- **Chessmaster 2000 SD-card port:** `codegen/tools/port-cm2k.mjs` turns the
+  owner-supplied program and games disks (version 1.3) into a `CM2K/` folder
+  (`CD CM2K`, `BRUN CM2K.PRG 0800`). The two images stay 140 KB DOS-order files
+  and are read and written in place. Game data stays local; the repository holds
+  the converter and glue (`codegen/patches/cm2k/`).
+  - **Disk contract:** the program disk's fast loader is replaced by the PRG,
+    which reads the same three runs (track 3 to `$1600`, track `$0F` to `$2000`,
+    track 6 to `$4000`; logical sectors 15 down to 0) and jumps to `$4000`. The
+    relocated DOS 3.3 RWTS at `$1C00` is replaced by an SD shim that keeps the
+    IOB at `$1FED` (seek, read, write; status `$40` for a bad track or sector).
+    T/S is half of card sector `base + (T*16+S)/2`, through `sd_readsector` /
+    `sd_writesector` (`$E1B9` / `$E21C`, LBA `$B0-$B3`, buffer `$C800`); a write
+    is a read-modify-write. `$CFF0-$CFF7` hold the two files' first sectors and
+    `$CFF8` is the disk in the drive. The insert-disk key wait at `$8F9C` flips
+    `$CFF8` and returns Space, so the game's own retry reads the other image.
+  - **Loader:** refuses a ROM whose SD routines (`$E141-$E279` checksum) differ;
+    learns each file's first cluster from the ROM FAT32 variables after an
+    `FLOAD` of 256 bytes, verifies that sector, and requires an unbroken FAT
+    chain. A program disk whose `$8F9C` is not `JSR $7A08`, or whose `$4000` is
+    not the Chessmaster entry, is refused.
+  - **Banking and interrupts:** `$E000` tells the shim whether ROM (`$C081`,
+    writes left on) or bank 2 (`$C083`) was mapped; the loaded program never
+    uses bank 1. The resident at `$CF00` is the Seven Cities NMI/IRQ forwarder
+    and restores bank 2 on the way back. No ROM, VM, web bridge or hardware
+    change. Joystick reads and the game's timing are unchanged.
+  - **Acceptance and limits:** see [`docs/porting-logs/chessmaster-2000.md`](../docs/porting-logs/chessmaster-2000.md).
+- **Conan SD-card port:** `codegen/tools/port-conan.mjs` turns the owner-supplied
+  program and side disks into a `CONAN/` folder (`CD CONAN`, `BRUN CONAN.PRG 0800`).
+  The two images stay 140 KB DOS-order files and are read and written in place.
+  Game data stays local; the repository holds the converter and glue
+  (`codegen/patches/conan/`).
+  - **Disk contract:** the PRG reads track 0 sector 1 (the `8E 8D B7` first stage)
+    to `$B700`, replaces the DOS 3.3 RWTS at `$BD00` with an SD shim, and jumps
+    there with X = `$60`. The IOB is the usual one (drive +2, track +4, sector +5,
+    buffer +8/+9, command +`$0C`, status +`$0D`). Seek returns ready. Read and
+    write use `sd_readsector` / `sd_writesector` (`$E1B9` / `$E21C`): T/S is half
+    of card sector `base + (T*16+S)/2`, and a write is a read-modify-write.
+    Status `$40` is a command above write, a track of 35 or more, or a sector of
+    16 or more. Bit 0 of the drive byte selects the image, matching the Disk II
+    RWTS: odd is `CONAN1.DSK`, even is `CONAN2.DSK`. `$CFF0-$CFF7` hold the two
+    files' first sectors. The picture prompt at `$89E7` is `JSR $BE00` when those
+    bytes are the original key wait. `$BE00` latches every later read onto
+    `CONAN2.DSK`, which is the disk flip that prompt asked for. `$037B` is stored
+    as `$FF` and the `$1CC0` keyboard bypass is a `$C070` strobe, so play always
+    reads the stick. Each `$C061` load is a `JSR` into the `$BE00` page that probes `$C070`
+    first; that is what latches buttons on the SNES-to-joystick adapter.
+  - **Loader:** refuses a ROM whose SD routines (`$E141-$E279` checksum) differ;
+    learns each file's first cluster from the ROM FAT32 variables after an
+    `FLOAD` of 256 bytes, verifies that sector, and requires an unbroken FAT
+    chain. A program disk whose track 0 sector 1 is not `8E 8D B7` is refused.
+  - **Banking and interrupts:** the game never maps the language card, so the ROM
+    stays visible. The loader clears the NMI nest count (`$CAFE`) and turns the
+    BASIC overlay off (`$C007`) before touching `$B700`. No ROM, VM, web bridge
+    or hardware change. The keyboard is the game's own `$C000` latch. Joystick
+    reads and the game's timing are unchanged.
+  - **Acceptance and limits:** see [`docs/porting-logs/conan.md`](../docs/porting-logs/conan.md).
+- **Clue Master Detective SD-card port:** `codegen/tools/port-clue.mjs` turns the
+  owner-supplied front and back disks (the Blade crack of version 1.5) into a
+  `CLUE/` folder (`CD CLUE`, `BRUN CLUE.PRG 0800`). The two images stay 140 KB
+  DOS-order files and are read and written in place. Game data stays local; the
+  repository holds the converter and glue (`codegen/patches/clue/`).
+  - **Disk contract:** the PRG reads `CLUE.SYSTEM` from the five blocks this
+    crack uses (272, 274, 275, 276, 277) and jumps to `$2000`. The crack loader
+    is unchanged. Its `JSR $BF00` is a shim at `$E000`: `READ_BLOCK` (`$80`)
+    and `WRITE_BLOCK` (`$81`), unit bit 7 selects `CLUE2.DSK`. A ProDOS block
+    is two DOS sectors, half of card sector `base + (track*16+sector)/2`,
+    through `sd_readsector` / `sd_writesector` (`$E1B9` / `$E21C`); a write is
+    a read-modify-write. The card call goes through a trampoline at `$CFA0`,
+    because mapping ROM hides the shim and the new-game menu zeros
+    `$0800-$0FFF`. Success sets `$D370=1` in both
+    language-card banks and returns with bank 2 mapped, which is the crack
+    loader's retry check.
+  - **Loader:** refuses a ROM whose SD routines (`$E141-$E279` checksum) differ;
+    learns each file's first cluster from the ROM FAT32 variables after an
+    `FLOAD` of 256 bytes, verifies that sector, and requires an unbroken FAT
+    chain. The front volume must be `/CLUE`, and `$2000=$D8`, `$2001=$A2`,
+    `$211B=$C3`. `DEVNUM` and `MACHID` are `$60` (the keyboard path). The back
+    image is drive 2, whatever it catalogs as.
+  - **Banking and interrupts:** `$CFF9` names the soft switch to restore
+    (`$82` across the card call, `$83` after). The resident at `$CF00` is the
+    Seven Cities NMI/IRQ forwarder and restores that switch on the way back.
+    No ROM, VM, web bridge or hardware change. Joystick reads and the game's
+    timing are unchanged.
+  - **Acceptance and limits:** see [`docs/porting-logs/clue.md`](../docs/porting-logs/clue.md).
+- **Temple of Apshai (Automated Simulations, 1979/80) compatibility experiment:**
+  an image-specific disk adapter for the owner-supplied 143,360-byte DOS 3.3 image
+  SHA-256 `4788b0888262002aebb1a3277024eebec2648260ef522101ab46ff13a3088cc7`.
+  The game and the patched WOZ stay outside the repository. `codegen/tools/patch-apshai.mjs`
+  reuses Adventure's language-card MSBASIC and retokenizer. This disk's DOS image
+  is stored `$200` lower, so patches below `$B600` are written at the running
+  address plus `$200`. `REM` uses the unused `END` token (`$80`) because `READ`
+  would otherwise parse the copyright line; `DATA` still ends at a colon.
+  Hi-res statements and `HTAB` occupy tokens the game does not use, and
+  `codegen/patches/apshai/hires.s` at `$F200` calls the ROM hi-res routines.
+  The VTOC bitmaps are updated on track 17.
+  - **Acceptance and limits:** `codegen/tools/patch-apshai.test.mjs` boots the
+    owner disk to the inn, generates a character and enters the level-1 hi-res
+    dungeon. Combat, levels 2-4, saving a character and the physical board are
+    open. See [`docs/porting-logs/apshai.md`](../docs/porting-logs/apshai.md).
+- **Lemonade Stand (Apple / MECC, 1979) PRG:** `codegen/tools/port-lemonade.mjs`
+  turns the owner-supplied DOS 3.3 disk (SHA-256
+  `8bbecd5defb22e716a7d0bca366ca89ee5b19f42d006470064ac473131cf5e35`) into
+  `LEMONADE.PRG` (`BRUN LEMONADE.PRG 0800`). The disk and the PRG stay local.
+  - **Program:** the Applesoft file `LEMONADE` is retokenized for the ROM BASIC.
+    `GR`/`COLOR=`/`PLOT`/`HLIN`/`VLIN` become `PLT G/C/P/H/V`. `HOME`, `HTAB`,
+    `VTAB` and `CALL` go through `USR` to the monitor (`$FC58`, `$FC22`). `PLT`
+    uses `$0300-$0302`, so the speaker loop moves to `$0340` (entry `$0342`,
+    `USR(834)`). The lightning routine stays at `$3600`. `STR$` drops its
+    leading space. Empty `REM` lines remain, because they are branch targets.
+    The program ends at `$35B6`, under the lightning and under `LOMEM` `$3700`.
+  - **Loader:** a stub copies the loader above the program image (a loader at
+    `$3600` sits on the unread tail, and a forward copy then overwrites it).
+    `BIT $C006` selects the BASIC ROM. `$E000` must be `JMP $B234` and `$B405`
+    must be `JMP $B4DA`, or it prints `3RIC ROM MISMATCH` and breaks. It does
+    not take the cold-start `MEMORY SIZE?` path. `TXTTAB` is `$0801`, `VARTAB`
+    is `$3700`, `MEMSIZ` and `FRETOP` are `$9000`, `CLEARC` (`$92D9`) runs, and
+    `TXTPTR` `$0800` enters `NEWSTT` (`$940D`). The USR stub at `$0320` returns
+    a zero float. No ROM, VM, web bridge or hardware change.
+  - **Acceptance and limits:** see [`docs/porting-logs/lemonade-stand.md`](../docs/porting-logs/lemonade-stand.md).
+- **Defender (Atari, 1983) PRG:** `codegen/tools/port-defender.mjs` turns the
+  owner-supplied DOS 3.3 disk (SHA-256
+  `ebdaeaf207c0611ad940a7a3f8914e19fb064d2d12fcc7308377573cd0877f2d`, game body
+  `c12c1ddae3b04b0676d2c73e3dffa8756cdc9581017570f796cd1489d8b7296a`) into
+  `DEFENDER.PRG` (`BRUN DEFENDER.PRG 0800`). The disk and the PRG stay local;
+  the repository holds the converter and glue (`codegen/patches/defender/`).
+  - **Program:** HELLO's `BN` is this DOS's `BRUN` of `BILL BOGENREIF 10/9`,
+    which loads at `$4000` for `$4000` bytes and never calls RWTS again. The
+    image fills `$0800`, so the resident is copied to `$B800` first. `$C007`
+    leaves `$9000-$BFFF` as RAM (the game keeps state there, and the resident
+    sits at the top of it). The loader checks the ROM NMI proxy at `$F1BB`,
+    parks the part of the PRG that overlaps `$4000` at `$9000`, and clears
+    `$9000-$B7FF` before `JMP $4000`.
+  - **Input and speed:** joystick mode starts off (`$6B39` = 0); an open
+    paddle reads 255 and would hold a direction, and P still turns the
+    original `PREAD` path back on. The startup `CLI` is a `NOP`, so IRQs stay
+    masked and PS/2 still arrives by NMI. The four `LDA $C000` sites call the
+    resident, which clocks both SNES pads on VIA1 port B (no `$C070`).
+    Left/right latch `$C5`; up/down come back as A/Z; B or A is the fire
+    button; Start, Select, Y and X are Return, Esc, H and Space. The fire
+    site is `JSR` plus `NOP`: `RTS` keeps the compare flags, and a `PHP`
+    there is the byte `RTS` pops as the return address. The title attract
+    poll (`$40AD`), the two title redraw jumps, and each gameplay slice
+    (`$4565`) are stretched on Mockingboard Timer 1, free-running and polled.
+    Speaker clicks stay at the 3RIC clock. No ROM, VM, web bridge or hardware
+    change.
+  - **Acceptance and limits:** see [`docs/porting-logs/defender.md`](../docs/porting-logs/defender.md).
+- **Shamus SD-card port:** `codegen/tools/port-shamus.mjs` turns the
+  owner-supplied DOS 3.3 disk (SHA-256
+  `4294763c5f6cafd977f45b1d888c85f930835e0e7c421d69a6fc301f871ab79e`) into a
+  `SHAMUS/` folder (`CD SHAMUS`, `BRUN SHAM0800.PRG 0800`). The disk and the
+  folder stay local; the repository holds the converter and glue
+  (`codegen/patches/shamus/`).
+  - **Disk contract:** `SHAMUS` (`$0800`, `$3700` bytes) is the language-card
+    snapshot and the `$FA00` trampoline. `S.OBJ` (`$0A00`, `$8C00` bytes) is
+    the game, resumed at `$8234`. `STAR AVENGER` and `CARNIVAL` are not
+    loaded. A 256-byte `FLOAD` learns each file's first cluster; the bytes
+    come from `sd_readsector` (`$E1B9`). Both files must be contiguous (28
+    and 70 SD sectors). The trampoline's `LDA $C083` and `LDA $C08B` pairs
+    become `JSR`s that record the bank at `$CFF0`. `$FB00-$FFFF` is copied
+    from ROM so the monitor bell still runs, and `$C082` is set around DOS
+    and the sector reads because `$E000` is language-card RAM.
+  - **Banking and interrupts:** the resident at `$CF00-$CFBB` handles PS/2
+    and the `$C010` strobe, forwards every other NMI/IRQ to the ROM, and
+    restores the recorded bank. `$C007` stays on. The ROM joystick scan's
+    jump to `$B6A9` therefore lands in game RAM. Keyboard play (1/2/3, then
+    the strobe) does not take that path. No ROM, VM, web bridge or hardware
+    change. The game runs at the 3RIC clock.
+  - **Acceptance and limits:** see [`docs/porting-logs/shamus.md`](../docs/porting-logs/shamus.md).
 - **Bouncing Ball (scottybe's community contribution):** the canonical source remains
   `web/programs/bouncing-ball.s`, loaded at `$0800` by the gallery, assembler, or
   `BRUN BOUNCE.PRG 0800`. Its 114-vertex, 128-face checkerboard sphere is transformed,
@@ -917,6 +1091,13 @@ audio`; the program separately writes its editor and playhead into text video RA
 | Jungle Hunt SD-card port | Experimental / emulator-verified | `codegen/tools/port-jungle.test.mjs` drives the real loader and RWTS shim on the ROM DOS with a synthetic disk at 512-byte and 4 KB clusters (boot layout, a sector read, the pace and reset patches, and missing, fragmented, ROM and wrong-disk refusals). With `JH_DSK`, the original disk draws the hires title, Space reaches the options, another Space starts the game, and one paced frame was 97,150 cycles. A finished scene and the physical board are open; requires a contiguous file and the current ROM's SD routines. Speaker loops stay at the 3RIC clock. See [`docs/porting-logs/jungle-hunt.md`](../docs/porting-logs/jungle-hunt.md). |
 | Pitstop II SD-card port | Experimental / emulator-verified | `codegen/tools/port-pitstop.test.mjs` assembles the resident and checks the patch sites. With `PITSTOP_DSK`, the original disk boots to the title, then the players, skill and laps questions, and a pad read returns left/centre/right without a `$C070` strobe. A race, Techno Car Racing (also on that disk) and the physical board are open. The game runs at the 3RIC clock. See [`docs/porting-logs/pitstop-ii.md`](../docs/porting-logs/pitstop-ii.md). |
 | Sargon III SD-card port | Experimental / emulator-verified | `codegen/tools/port-sargon3.test.mjs` drives the real loader and RWTS shim on the ROM DOS with a synthetic disk at 512-byte and 4 KB clusters (boot layout, a sector read, a read-modify-write that keeps the other half of the SD sector, and missing, fragmented, ROM and wrong-disk refusals). With `SARGON_DSK`, the original disk reaches the title and Ctrl-N asks `NEW GAME?`. The startup position is still reported as stalemate, so a played game is not demonstrated; the hires board and the physical board are open. Requires a contiguous file and the current ROM's SD routines. The game runs at the 3RIC clock. See [`docs/porting-logs/sargon-iii.md`](../docs/porting-logs/sargon-iii.md). |
+| Chessmaster 2000 SD-card port | Experimental / emulator-verified | `codegen/tools/port-cm2k.test.mjs` drives the real loader and RWTS shim on the ROM DOS with synthetic disks at 512-byte and 4 KB clusters (boot layout, a sector read, a read-modify-write that keeps the other half of the SD sector, the disk swap, and missing, fragmented, ROM and wrong-disk refusals). With `CM2K_DISKS`, the original disks boot to the menu, decline the joystick, start a game and play `E2-E4` with the program answering `C7-C5`. The hires board, a saved game, the joystick and the physical board are open; requires contiguous files and the current ROM's SD routines. The game runs at the 3RIC clock. |
+| Conan SD-card port | Experimental / emulator-verified | `codegen/tools/port-conan.test.mjs` drives the real loader and RWTS shim on the ROM DOS with synthetic disks at 512-byte and 4 KB clusters (a sector read, a read-modify-write that keeps the other half of the SD sector, drive 2, drive 0 as the other side, track 40, and missing, fragmented, ROM and wrong-disk refusals). With `CONAN_DISKS`, the original disks pass the splash, the title and the side-2 prompt; `$A000` is then side 2's `JMP $A0A9`, hires page 1 has pixels, and the shim is still at `$BD00`. A played level, the joystick and the physical board are open; requires contiguous files and the current ROM's SD routines. The game runs at the 3RIC clock. |
+| Clue Master Detective SD-card port | Experimental / emulator-verified | `codegen/tools/port-clue.test.mjs` drives the real loader and ProDOS block shim on the ROM DOS with synthetic disks at 512-byte and 4 KB clusters (a block read, a read-modify-write that keeps the other half of the SD sector, drive 2, `$D370` in both banks, and missing, fragmented, ROM and wrong-disk refusals). With `CLUE_DISKS`, the original disks reach the hires intro, a key enters the relocated main, and Return on Start New Game gets past the following module load. A played game, the hires board, a save, the joystick and the physical board are open; requires contiguous files, these five `CLUE.SYSTEM` blocks, and the current ROM's SD routines. The game runs at the 3RIC clock. |
+| Temple of Apshai disk adapter | Experimental / emulator-verified | `codegen/tools/patch-apshai.test.mjs` boots the owner disk through the inn title, a generated character and the level-1 hi-res dungeon. Combat, the other levels, a saved character and the physical board are open; see [`docs/porting-logs/apshai.md`](../docs/porting-logs/apshai.md). |
+| Lemonade Stand PRG | Experimental / emulator-verified | `codegen/tools/port-lemonade.test.mjs` checks the retokenizer. With `LEMONADE_DSK`, the owner disk plays through the lo-res title, one player and the first day's sales (`GLASSES SOLD`). A full season, the thunderstorm and the physical board are open. The speaker is about 1.54x the Apple II pitch; the ROM `FMULT` bug is unpatched. See [`docs/porting-logs/lemonade-stand.md`](../docs/porting-logs/lemonade-stand.md). |
+| Defender PRG | Experimental / emulator-verified | `codegen/tools/port-defender.test.mjs` assembles the loader and checks the patch sites. With `DEFENDER_DSK`, the original disk draws the hires title, paces the attract poll, starts a wave on Return, climbs on A, and faces left and fires from the pad. A finished wave, the re-enabled paddle path and the physical board are open. Speaker clicks stay at the 3RIC clock. See [`docs/porting-logs/defender.md`](../docs/porting-logs/defender.md). |
+| Shamus SD-card port | Experimental / emulator-verified | `codegen/tools/port-shamus.test.mjs` drives the real loader on the ROM DOS with a synthetic card (game at `$0A00`, trampoline `JSR`, monitor page, vectors, zero page from bank 2, `$9600` from bank 1, and a wrong snapshot refused). With `SHAMUS_DISK`, the original disk resumes at `$8234`, reaches the difficulty menu and draws room 0. A cleared room, the paddles and the physical board are open; requires contiguous files and the current ROM's SD routines. The game runs at the 3RIC clock. See [`docs/porting-logs/shamus.md`](../docs/porting-logs/shamus.md). |
 | 6502 program library | Ongoing | `codegen/programs/`, `emulator/AICodeGen/` (games/demos). |
 | Bouncing Ball | Implemented / cycle-guarded | 5,376-byte standalone image; 419,704 mean / 438,580 worst cycles over 128 pixel-identical frames, an 11.47x mean speedup over PR #58 and 14% faster than the first optimized version. `codegen/tools/bouncing-ball.test.mjs` covers motion/page history, all signed-byte products, 4,096 independent angle pairs, 512 independent complete rasters, every restore alignment, extreme positions, memory boundaries, keyboard exit, and ROM WOZ boot. |
 | 3RIC Groovebox | Shipped | Six-voice, 16-step Mockingboard sequencer; gamepad/keyboard editing and timer-driven stereo sound. `codegen/tools/groovebox.test.mjs` covers real stereo PCM, all controls, fractional tempo, clean exit, and a dense-step/input deadline below 6,556 cycles. |
