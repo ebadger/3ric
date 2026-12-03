@@ -411,6 +411,35 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
     by 0.538x. Tone, `WAIT` and disk time are exempt. There is no pacing without a
     counting Timer 1. No ROM, VM, web bridge or hardware change.
   - **Acceptance and limits:** see [`docs/porting-logs/dirt-bike.md`](../docs/porting-logs/dirt-bike.md).
+- **Spy vs Spy II SD-card port:** `codegen/tools/port-svs2.mjs` turns the
+  owner-supplied cracked "Spy vs Spy 1 & 2" disk (SHA-256
+  `13ac3d113299459ffc139616cec18f10499e5b6ae50b5166d705e71470462b80`) into an
+  `SVS2/` folder (`CD SVS2`, `BRUN SVS2.PRG 0800`). The image stays a 140 KB
+  DOS-order file and is read in place. Game data stays local; the repository
+  holds the converter and glue (`codegen/patches/svs2/`). Island Caper only.
+  - **Disk contract:** the PRG reads the crack's key-`2` runs straight from
+    the card: track 0 sector 7 to `$1F00` (then `JSR $1F00`), bank 2's two
+    pages and bank 1's fourteen pages at `$DE00`, the three chunk headers
+    (`$4000`, `$687A`, `$8FE7`), and the `$2000` picture. `$4000`'s nibble
+    reader is replaced from `$405A`. `$4100` keeps the game's contract
+    (`$EC` track, `$ED` sector, `($13)` buffer, `$08` pages, counting down).
+    T/S is half of card sector `base + (T*16+S)/2`, through `sd_readsector`
+    (`$E1B9`). `$4053`, `$4059`, `$4089` and `$41AF` are `RTS`. The sector
+    table at `$41D8` stays. The first sector is at `$CFF0`.
+  - **Loader:** refuses a ROM whose SD routines (`$E141-$E279` checksum)
+    differ; learns the file's first cluster from the ROM FAT32 variables
+    after an `FLOAD` of 256 bytes to `$1E00`, verifies the boot sector and
+    the track 6 sector `$0F` header, and requires an unbroken FAT chain.
+    `$020A` is forced to `$FF` (keyboard). The three `LDY $C000` sites become
+    the pad routines. Copy protection, the splash wait and Spy vs Spy 1 are
+    not loaded.
+  - **Banking and interrupts:** the resident at `$CF00` handles PS/2 and the
+    `$C010` strobe, forwards every other NMI to the ROM with two `$C082`
+    accesses, and restores bank 1. IRQ sets the I flag and returns. The shim
+    maps ROM for the card call and restores bank 1 before the copy. No ROM,
+    VM, web bridge or hardware change. Pads are clocked on VIA1 port B, not
+    through `$C070`. The game runs at the 3RIC clock.
+  - **Acceptance and limits:** see [`docs/porting-logs/spy-vs-spy-ii.md`](../docs/porting-logs/spy-vs-spy-ii.md).
 - **ROM DOS load/write semantics (observed, unchanged):** `FLOAD name addr start end`
   takes an inclusive end offset and skips to `start` byte by byte; `BLOAD` stores one
   byte past EOF; `OWRITE` writes whole sectors in place and, for a missing file, falls
@@ -830,6 +859,7 @@ audio`; the program separately writes its editor and playhead into text video RA
 | Ultima III SD-card port | Experimental / emulator-verified | `codegen/tools/port-ultima3.test.mjs` reconstructs a synthetic boot image and drives the real loader/RWTS shim on the ROM DOS (whole-file loads, zero-page load, write and read-back, IOB/flag state); with `U3_DISKS` it plays the original disks through Mockingboard set-up, title, character creation, party, world, Lord British's castle, a dungeon and an autosave resume after reset, and checks the 61.5 Hz music IRQ; the gamepad tick is checked synthetically (buttons type keys, held directions repeat) and SNES Up walks the real party north. Talking, shops, Moongates, the endgame and the physical board (including pad scans alongside PS/2 typing) are open; ROM DOS command failures are not detected (card contents trusted); loads run ~2 KB/s in the emulator (boot ~30 s). |
 | Wizardry I SD-card port | Experimental / emulator-verified | `codegen/tools/port-wizardry1.test.mjs` drives the real loader/resident/shim on the ROM DOS with a synthetic volume on 1-, 8-(fragmented) and 64-sector-cluster cards (reads, writes, errors 8/9/16, NMIs and bank restore, loader refusals), and with `WIZ1_DISKS` plays the original disks from `BRUN` to the training grounds; `port-wizardry1.native.ps1` passes the native PS/2 harness. Manual WASM play reached the tavern (roster write) and the maze. No board trial; combat, deeper levels and a reload after reboot are unverified. Depends on fingerprinted ROM SD/FAT32 internals. |
 | Dirt Bike SD-card port | Experimental / emulator-verified | `codegen/tools/port-dirtbike.test.mjs` drives the real loader and resident on the ROM DOS with synthetic files: loads by T/S list, a missing file (carry set; a full RAM diff shows nothing written outside the destination), the hall-of-fame write/read-back, both pads, tone/`WAIT`/frame pacing against Apple-style references and the quit to `dos`. With `DIRTBIKE_DSK`, the original disk plays the title, a pad race at Apple II speed (300 frames within 0.5% of an unpaced build's Apple time), the menu's saved input setting across a re-run, and a staged record with initials. No board trial; pads, the no-Mockingboard fallback and a full race are unverified. The shipped card (`emulator/Data/sd.zip`) carries the port: `codegen/tools/make-sd-card.test.mjs` checks it is the upstream release plus exactly these patches, built by the committed loader and resident (and, with `DIRTBIKE_DSK`, rebuilds it byte for byte); `web/test_sd.cjs` boots it to the title; `?brun=DIRTBIKE/DIRTBIKE.PRG` plays it on the web page. |
+| Spy vs Spy II SD-card port | Experimental / emulator-verified | `codegen/tools/port-svs2.test.mjs` drives the real loader and sector shim on the ROM DOS with a synthetic disk at 512-byte and 4 KB clusters (both language-card banks, an unaligned chunk, one odd logical sector, and missing, fragmented, ROM and wrong-disk refusals). With `SVS2_DSK`, the original disk reaches the Island Caper overlay, switches to full hires, and keeps executing. A played level, the pad map and the physical board are open; requires a contiguous file and the current ROM's SD routines. Spy vs Spy 1 is not loaded. The game runs at the 3RIC clock. See [`docs/porting-logs/spy-vs-spy-ii.md`](../docs/porting-logs/spy-vs-spy-ii.md). |
 | ROM `BLOAD` stores one byte past EOF | Known gap (ROM) | Observed in `fat32_file_read`; programs loading below live data must use `FLOAD 0000 eof-1`. ROM source is not in this repository. |
 | Adventure disk-only compatibility adapter | Experimental / emulator-verified | Exact-image `.dsk`/`.woz` patcher (`patch-adventure.mjs`); relocates MSBASIC to LC `$D000-$F0FF`, patches DOS 3.3 + `CHAIN` + Applesoft dialect + KIM-1 `FMULT` `ROR RESULT+2` bug (`$E5C7`), retokenizes `ADVENTURE` and `ADVENTURE^Q PART TWO`, and boots through `CHAIN` into full above-ground and underground gameplay. Physical board confirmation and Disk II write support for `SAVE` remain open; see [`docs/porting-logs/adventure.md`](../docs/porting-logs/adventure.md). |
 | Jungle Hunt SD-card port | Experimental / emulator-verified | `codegen/tools/port-jungle.test.mjs` drives the real loader and RWTS shim on the ROM DOS with a synthetic disk at 512-byte and 4 KB clusters (boot layout, a sector read, the pace and reset patches, and missing, fragmented, ROM and wrong-disk refusals). With `JH_DSK`, the original disk draws the hires title, Space reaches the options, another Space starts the game, and one paced frame was 97,150 cycles. A finished scene and the physical board are open; requires a contiguous file and the current ROM's SD routines. Speaker loops stay at the 3RIC clock. See [`docs/porting-logs/jungle-hunt.md`](../docs/porting-logs/jungle-hunt.md). |
