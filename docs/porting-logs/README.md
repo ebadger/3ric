@@ -29,6 +29,7 @@ below as working on the physical machine.
 | [Spy vs Spy II](spy-vs-spy-ii.md) (2026-12-02) | The crack's Island Caper path and its second nibble loader both become direct SD reads; `$41AF` has to stay an RTS, and a pending serial IRQ has to leave the I flag set | Converter, loader and shim tests on synthetic cards (both banks, an odd sector, two cluster sizes, refusals); WASM boot of the original disk into the hires game; a played level, the pad map and the physical board are open |
 | [Jungle Hunt](jungle-hunt.md) (2026-12-02) | The crack's three sector runs and the later RWTS calls both become direct SD reads of the one disk; `SETVID` clobbers the refusal index, and `$FB6F` is not `SETPWRC` on this ROM | Converter, loader and shim tests on synthetic cards (a sector read, two cluster sizes, refusals); WASM play of the original disk through the hires title, the options and a started game; a finished scene and the physical board are open |
 | [Pitstop II](pitstop-ii.md) (2026-12-02) | The crack's one Ctrl-D BLOAD becomes an FLOAD, and language-card RAM must ack VIA NMIs or the stack dies on the first frame | Converter and glue tests; WASM play of the original disk through the title and the players, skill and laps prompts; a race, Techno Car Racing and the board are open |
+| [Sargon III](sargon-iii.md) (2026-12-03) | The protected boot's track runs and the DOS 3.3 RWTS both become direct SD reads of the one disk; the boot's stack and a stray `PLP` in the hires blitter have to be put back | Converter, loader and shim tests on synthetic cards (read, read-modify-write, two cluster sizes, refusals); WASM boot of the original disk to the title, and Ctrl-N asks `NEW GAME?`; a played game, the hires board and the physical board are open |
 
 ## Scope and evidence
 
@@ -47,7 +48,7 @@ this directory: Dirt Bike is free software (GNU GPL v3), and since 2026-10-22 it
 notice and source pointers in `emulator/Data/sd-card/`.
 
 Historical patchers and runbooks named in the four September logs are **not present
-in this checkout**. The newer Archon, Ultima V, Ultima I, Ultima II, Ultima III, Wizardry I, Dirt Bike, Spy vs Spy II, Jungle Hunt and Pitstop II experiments include their own
+in this checkout**. The newer Archon, Ultima V, Ultima I, Ultima II, Ultima III, Wizardry I, Dirt Bike, Spy vs Spy II, Jungle Hunt, Pitstop II and Sargon III experiments include their own
 converters and tests, but none of the original or converted game data (apart from Dirt Bike's card, above). Local commit IDs identify retained development history;
 they may not be reachable from `origin` or available in a fresh clone. They are
 intentionally not GitHub commit links. The offsets, transformations, hashes, and

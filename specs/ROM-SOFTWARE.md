@@ -547,6 +547,34 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
     Y is button 1, Start types a space when `$C000` is empty. The keyboard
     still answers the setup questions. The game runs at the 3RIC clock.
   - **Acceptance and limits:** see [`docs/porting-logs/pitstop-ii.md`](../docs/porting-logs/pitstop-ii.md).
+- **Sargon III SD-card port:** `codegen/tools/port-sargon3.mjs` turns the
+  owner-supplied disk into a `SARGON/` folder (`CD SARGON`, `BRUN SARGON.PRG 0800`).
+  The image stays a 140 KB DOS-order file and is read and written in place. Game
+  data stays local; the repository holds the converter and glue
+  (`codegen/patches/sargon3/`).
+  - **Disk contract:** the protected boot is replaced by the PRG. It reads
+    logical track 0 sector 2 to `$0500` and copies that page to `$0300` (which
+    plants `JMP $BD00` at `$03D9` and the IOB stub at `$03E3`), tracks 2-3 to
+    `$2000` and tracks 4-11 to `$4000`, then jumps to `$5FFD` (`JMP $9115`).
+    The DOS 3.3 RWTS at `$BD00` is replaced by an SD shim. Callers pass
+    Y/A = the IOB (`$B7E8` from `$03E3`; `$B7B5` is the other entry). The IOB
+    is the usual one: +4 track, +5 sector, +8/+9 buffer, +$0C command
+    (0 seek, 1 read, 2 write), +$0D status. T/S is half of card sector
+    `base + (T*16+S)/2`, through `sd_readsector` / `sd_writesector`
+    (`$E1B9` / `$E21C`). A write is a read-modify-write. Format returns
+    status `$40` and does not erase the image. The drive byte is ignored;
+    one image serves both drives. `$CFF0-$CFF3` hold that file's first sector.
+  - **Loader:** refuses a ROM whose SD routines (`$E141-$E279` checksum)
+    differ; learns the file's first cluster from the ROM FAT32 variables after
+    an `FLOAD` of 256 bytes, verifies that sector, and requires an unbroken
+    FAT chain. A disk whose vector page, `$5FFD` or `$9115` is not this
+    Sargon III is refused. Before the jump it sets the stack to `$0139`, as
+    the boot's `TXS` does, and calls `HOME`, `SETKBD`, `SETVID` and `INIT`.
+    `$9001` in the hires blitter is `PLP` with no matching `PHP`; it is
+    replaced with `NOP` so the return address survives. `$C007` turns the
+    BASIC overlay off so `$9000-$BFFF` is the program. No ROM, VM, web bridge
+    or hardware change. The game runs at the 3RIC clock.
+  - **Acceptance and limits:** see [`docs/porting-logs/sargon-iii.md`](../docs/porting-logs/sargon-iii.md).
 - **Bouncing Ball (scottybe's community contribution):** the canonical source remains
   `web/programs/bouncing-ball.s`, loaded at `$0800` by the gallery, assembler, or
   `BRUN BOUNCE.PRG 0800`. Its 114-vertex, 128-face checkerboard sphere is transformed,
@@ -888,6 +916,7 @@ audio`; the program separately writes its editor and playhead into text video RA
 | Adventure disk-only compatibility adapter | Experimental / emulator-verified | Exact-image `.dsk`/`.woz` patcher (`patch-adventure.mjs`); relocates MSBASIC to LC `$D000-$F0FF`, patches DOS 3.3 + `CHAIN` + Applesoft dialect + KIM-1 `FMULT` `ROR RESULT+2` bug (`$E5C7`), retokenizes `ADVENTURE` and `ADVENTURE^Q PART TWO`, and boots through `CHAIN` into full above-ground and underground gameplay. Physical board confirmation and Disk II write support for `SAVE` remain open; see [`docs/porting-logs/adventure.md`](../docs/porting-logs/adventure.md). |
 | Jungle Hunt SD-card port | Experimental / emulator-verified | `codegen/tools/port-jungle.test.mjs` drives the real loader and RWTS shim on the ROM DOS with a synthetic disk at 512-byte and 4 KB clusters (boot layout, a sector read, the pace and reset patches, and missing, fragmented, ROM and wrong-disk refusals). With `JH_DSK`, the original disk draws the hires title, Space reaches the options, another Space starts the game, and one paced frame was 97,150 cycles. A finished scene and the physical board are open; requires a contiguous file and the current ROM's SD routines. Speaker loops stay at the 3RIC clock. See [`docs/porting-logs/jungle-hunt.md`](../docs/porting-logs/jungle-hunt.md). |
 | Pitstop II SD-card port | Experimental / emulator-verified | `codegen/tools/port-pitstop.test.mjs` assembles the resident and checks the patch sites. With `PITSTOP_DSK`, the original disk boots to the title, then the players, skill and laps questions, and a pad read returns left/centre/right without a `$C070` strobe. A race, Techno Car Racing (also on that disk) and the physical board are open. The game runs at the 3RIC clock. See [`docs/porting-logs/pitstop-ii.md`](../docs/porting-logs/pitstop-ii.md). |
+| Sargon III SD-card port | Experimental / emulator-verified | `codegen/tools/port-sargon3.test.mjs` drives the real loader and RWTS shim on the ROM DOS with a synthetic disk at 512-byte and 4 KB clusters (boot layout, a sector read, a read-modify-write that keeps the other half of the SD sector, and missing, fragmented, ROM and wrong-disk refusals). With `SARGON_DSK`, the original disk reaches the title and Ctrl-N asks `NEW GAME?`. The startup position is still reported as stalemate, so a played game is not demonstrated; the hires board and the physical board are open. Requires a contiguous file and the current ROM's SD routines. The game runs at the 3RIC clock. See [`docs/porting-logs/sargon-iii.md`](../docs/porting-logs/sargon-iii.md). |
 | 6502 program library | Ongoing | `codegen/programs/`, `emulator/AICodeGen/` (games/demos). |
 | Bouncing Ball | Implemented / cycle-guarded | 5,376-byte standalone image; 419,704 mean / 438,580 worst cycles over 128 pixel-identical frames, an 11.47x mean speedup over PR #58 and 14% faster than the first optimized version. `codegen/tools/bouncing-ball.test.mjs` covers motion/page history, all signed-byte products, 4,096 independent angle pairs, 512 independent complete rasters, every restore alignment, extreme positions, memory boundaries, keyboard exit, and ROM WOZ boot. |
 | 3RIC Groovebox | Shipped | Six-voice, 16-step Mockingboard sequencer; gamepad/keyboard editing and timer-driven stereo sound. `codegen/tools/groovebox.test.mjs` covers real stereo PCM, all controls, fractional tempo, clean exit, and a dense-step/input deadline below 6,556 cycles. |
