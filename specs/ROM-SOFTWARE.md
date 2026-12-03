@@ -495,6 +495,34 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
     tracks (`WozLib` is read-only and does not persist Disk II sector writes), and
     restarts via `RUN ADVENTURE`. See
     [`docs/porting-logs/adventure.md`](../docs/porting-logs/adventure.md).
+- **Jungle Hunt SD-card port:** `codegen/tools/port-jungle.mjs` turns the
+  owner-supplied cracked Atarisoft disk into a `JUNGLE/` folder
+  (`CD JUNGLE`, `BRUN JUNGLE.PRG 0800`). `JUNGLE.DSK` stays the 140 KB
+  DOS-order image and is read in place. Game data stays local; the repository
+  holds the converter and glue (`codegen/patches/jungle/`).
+  - **Boot:** HELLO `BLOAD`s two stubs that read three track runs and jump to
+    `$0A00`. The PRG does those reads itself, in that order: track `$21`
+    sector `$00` upward into `$2000`, track `$19` sector `$0F` downward into
+    `$0A00` (replacing `$2000`), track `$1B` sector `$0F` downward into
+    `$6000`. An `FLOAD` of the first 256 bytes learns the file's cluster; the
+    chain must be contiguous for 280 SD sectors and that sector must match.
+    `$C007` leaves `$9000-$BFFF` as RAM. The resident is copied to `$B000`
+    before the runs land. The loader checks `COUT`, the DOS hook and the
+    checksum of `$E141-$E279`.
+  - **RWTS:** play calls `JSR $B7B5`. The shim reads one DOS sector, half of
+    card sector `base+(T*16+S)/2`, through `sd_readsector` (`$E1B9`). Seek and
+    read succeed; anything else returns status `$40`. `$B0-$B9` and `$06/$07`
+    are restored, because the game saves the DOS zero page across the call.
+    The boot `JSR $FB6F` is removed (`SETPWRC` is the middle of the monitor
+    multiply here) and reset points at `$0A00`.
+  - **Input and speed:** the `$C000` poll, both `PREAD`s and the
+    `$C061`/`$C062` sites call the resident, which clocks both SNES pads on
+    VIA1 port B (no `$C070`). A/B/X are the action button, Y the second;
+    Start and Select are Space and Esc, edge-triggered. Directions write
+    `$D4/$D5` while held. The main loop is stretched on Mockingboard Timer 1,
+    free-running and polled. Speaker loops stay at the 3RIC clock. No ROM,
+    VM, web bridge or hardware change.
+  - **Acceptance and limits:** see [`docs/porting-logs/jungle-hunt.md`](../docs/porting-logs/jungle-hunt.md).
 - **Bouncing Ball (scottybe's community contribution):** the canonical source remains
   `web/programs/bouncing-ball.s`, loaded at `$0800` by the gallery, assembler, or
   `BRUN BOUNCE.PRG 0800`. Its 114-vertex, 128-face checkerboard sphere is transformed,
@@ -834,6 +862,7 @@ audio`; the program separately writes its editor and playhead into text video RA
 | Spy vs Spy II SD-card port | Experimental / emulator-verified | `codegen/tools/port-svs2.test.mjs` drives the real loader and sector shim on the ROM DOS with a synthetic disk at 512-byte and 4 KB clusters (both language-card banks, an unaligned chunk, one odd logical sector, and missing, fragmented, ROM and wrong-disk refusals). With `SVS2_DSK`, the original disk reaches the Island Caper overlay, switches to full hires, and keeps executing. A played level, the pad map and the physical board are open; requires a contiguous file and the current ROM's SD routines. Spy vs Spy 1 is not loaded. The game runs at the 3RIC clock. See [`docs/porting-logs/spy-vs-spy-ii.md`](../docs/porting-logs/spy-vs-spy-ii.md). |
 | ROM `BLOAD` stores one byte past EOF | Known gap (ROM) | Observed in `fat32_file_read`; programs loading below live data must use `FLOAD 0000 eof-1`. ROM source is not in this repository. |
 | Adventure disk-only compatibility adapter | Experimental / emulator-verified | Exact-image `.dsk`/`.woz` patcher (`patch-adventure.mjs`); relocates MSBASIC to LC `$D000-$F0FF`, patches DOS 3.3 + `CHAIN` + Applesoft dialect + KIM-1 `FMULT` `ROR RESULT+2` bug (`$E5C7`), retokenizes `ADVENTURE` and `ADVENTURE^Q PART TWO`, and boots through `CHAIN` into full above-ground and underground gameplay. Physical board confirmation and Disk II write support for `SAVE` remain open; see [`docs/porting-logs/adventure.md`](../docs/porting-logs/adventure.md). |
+| Jungle Hunt SD-card port | Experimental / emulator-verified | `codegen/tools/port-jungle.test.mjs` drives the real loader and RWTS shim on the ROM DOS with a synthetic disk at 512-byte and 4 KB clusters (boot layout, a sector read, the pace and reset patches, and missing, fragmented, ROM and wrong-disk refusals). With `JH_DSK`, the original disk draws the hires title, Space reaches the options, another Space starts the game, and one paced frame was 97,150 cycles. A finished scene and the physical board are open; requires a contiguous file and the current ROM's SD routines. Speaker loops stay at the 3RIC clock. See [`docs/porting-logs/jungle-hunt.md`](../docs/porting-logs/jungle-hunt.md). |
 | 6502 program library | Ongoing | `codegen/programs/`, `emulator/AICodeGen/` (games/demos). |
 | Bouncing Ball | Implemented / cycle-guarded | 5,376-byte standalone image; 419,704 mean / 438,580 worst cycles over 128 pixel-identical frames, an 11.47x mean speedup over PR #58 and 14% faster than the first optimized version. `codegen/tools/bouncing-ball.test.mjs` covers motion/page history, all signed-byte products, 4,096 independent angle pairs, 512 independent complete rasters, every restore alignment, extreme positions, memory boundaries, keyboard exit, and ROM WOZ boot. |
 | 3RIC Groovebox | Shipped | Six-voice, 16-step Mockingboard sequencer; gamepad/keyboard editing and timer-driven stereo sound. `codegen/tools/groovebox.test.mjs` covers real stereo PCM, all controls, fractional tempo, clean exit, and a dense-step/input deadline below 6,556 cycles. |
