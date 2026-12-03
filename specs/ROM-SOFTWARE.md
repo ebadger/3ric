@@ -523,6 +523,30 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
     free-running and polled. Speaker loops stay at the 3RIC clock. No ROM,
     VM, web bridge or hardware change.
   - **Acceptance and limits:** see [`docs/porting-logs/jungle-hunt.md`](../docs/porting-logs/jungle-hunt.md).
+- **Pitstop II SD-card port:** `codegen/tools/port-pitstop.mjs` turns the
+  owner-supplied file-based disk (PITSTOP II plus PIT1) into a `PITSTOP/`
+  folder (`CD PITSTOP`, `BRUN PITSTOP.PRG 0800`). Game data stays local; the
+  repository holds the converter and glue (`codegen/patches/pitstop/`).
+  - **Loader:** the crack's `PITSTOP II` image is `PITMAIN`. Its Ctrl-D
+    `BLOADPIT1` is `JSR load_pit1`, which `FLOAD`s PIT1 at `$3FFD`. The PRG
+    checks the ROM DOS hook, `COUT` and the NMI proxy, turns the BASIC overlay
+    off, and installs the resident at `$B700` (the game's DOS-area copy stops
+    at `$B6FF`). `FLOAD` commands go out with Ctrl-D and CR already high-bit
+    set, because the collector is `CSW` and does not set the bit itself.
+  - **Banking and interrupts:** startup copies `$2000-$4FFF` over language-card
+    bank 2, including the vectors. Those are patched to the resident. An NMI
+    or IRQ there acks a PS/2 edge or a `$C010` strobe in place and forwards
+    anything else to the ROM, then restores `$C083`, or `$C08B` when `$DFFF`
+    is `$A5`. The game's bank-1 window is `JSR enter_b1`, which maps bank 1
+    and writes that signature and the same vectors. Reset and the insert-disk
+    reboot return to the ROM DOS prompt. `JSR $FB6F` is the resident's
+    power-up byte, since this ROM has no Autostart `SETPWRC`.
+  - **Input:** both paddle loops jump to the resident, which clocks the SNES
+    pads on VIA1 port B and never strobes `$C070`. Paddle 0 is pad 1, paddle 1
+    is pad 2; left `$20`, centre `$80`, right `$E0`. B or X is button 0, A or
+    Y is button 1, Start types a space when `$C000` is empty. The keyboard
+    still answers the setup questions. The game runs at the 3RIC clock.
+  - **Acceptance and limits:** see [`docs/porting-logs/pitstop-ii.md`](../docs/porting-logs/pitstop-ii.md).
 - **Bouncing Ball (scottybe's community contribution):** the canonical source remains
   `web/programs/bouncing-ball.s`, loaded at `$0800` by the gallery, assembler, or
   `BRUN BOUNCE.PRG 0800`. Its 114-vertex, 128-face checkerboard sphere is transformed,
@@ -863,6 +887,7 @@ audio`; the program separately writes its editor and playhead into text video RA
 | ROM `BLOAD` stores one byte past EOF | Known gap (ROM) | Observed in `fat32_file_read`; programs loading below live data must use `FLOAD 0000 eof-1`. ROM source is not in this repository. |
 | Adventure disk-only compatibility adapter | Experimental / emulator-verified | Exact-image `.dsk`/`.woz` patcher (`patch-adventure.mjs`); relocates MSBASIC to LC `$D000-$F0FF`, patches DOS 3.3 + `CHAIN` + Applesoft dialect + KIM-1 `FMULT` `ROR RESULT+2` bug (`$E5C7`), retokenizes `ADVENTURE` and `ADVENTURE^Q PART TWO`, and boots through `CHAIN` into full above-ground and underground gameplay. Physical board confirmation and Disk II write support for `SAVE` remain open; see [`docs/porting-logs/adventure.md`](../docs/porting-logs/adventure.md). |
 | Jungle Hunt SD-card port | Experimental / emulator-verified | `codegen/tools/port-jungle.test.mjs` drives the real loader and RWTS shim on the ROM DOS with a synthetic disk at 512-byte and 4 KB clusters (boot layout, a sector read, the pace and reset patches, and missing, fragmented, ROM and wrong-disk refusals). With `JH_DSK`, the original disk draws the hires title, Space reaches the options, another Space starts the game, and one paced frame was 97,150 cycles. A finished scene and the physical board are open; requires a contiguous file and the current ROM's SD routines. Speaker loops stay at the 3RIC clock. See [`docs/porting-logs/jungle-hunt.md`](../docs/porting-logs/jungle-hunt.md). |
+| Pitstop II SD-card port | Experimental / emulator-verified | `codegen/tools/port-pitstop.test.mjs` assembles the resident and checks the patch sites. With `PITSTOP_DSK`, the original disk boots to the title, then the players, skill and laps questions, and a pad read returns left/centre/right without a `$C070` strobe. A race, Techno Car Racing (also on that disk) and the physical board are open. The game runs at the 3RIC clock. See [`docs/porting-logs/pitstop-ii.md`](../docs/porting-logs/pitstop-ii.md). |
 | 6502 program library | Ongoing | `codegen/programs/`, `emulator/AICodeGen/` (games/demos). |
 | Bouncing Ball | Implemented / cycle-guarded | 5,376-byte standalone image; 419,704 mean / 438,580 worst cycles over 128 pixel-identical frames, an 11.47x mean speedup over PR #58 and 14% faster than the first optimized version. `codegen/tools/bouncing-ball.test.mjs` covers motion/page history, all signed-byte products, 4,096 independent angle pairs, 512 independent complete rasters, every restore alignment, extreme positions, memory boundaries, keyboard exit, and ROM WOZ boot. |
 | 3RIC Groovebox | Shipped | Six-voice, 16-step Mockingboard sequencer; gamepad/keyboard editing and timer-driven stereo sound. `codegen/tools/groovebox.test.mjs` covers real stereo PCM, all controls, fractional tempo, clean exit, and a dense-step/input deadline below 6,556 cycles. |
