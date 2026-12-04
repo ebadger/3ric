@@ -5,7 +5,7 @@
 > no status. Move historical detail to `status/CHANGELOG.md` and deep runbooks to
 > `docs/runbooks/`.
 
-_Last updated: 2026-10-22 — ebadger (via Copilot): Dirt Bike is the SD card; `?brun=` link_
+_Last updated: 2026-12-04 — ebadger (via Copilot): Star Wars SD-card port is emulator-verified_
 
 ---
 
@@ -81,6 +81,7 @@ pwsh codegen\tools\port-ultima1.native.ps1  # Ultima I pad glue: real PS/2 frame
 & $node codegen\tools\port-wizardry1.test.mjs # Wizardry I block driver on ROM DOS + SD, 3 cluster layouts (WIZ1_DISKS = real disks)
 pwsh codegen\tools\port-wizardry1.native.ps1  # Wizardry I resident through the native PS/2 harness (MSVC)
 & $node codegen\tools\port-dirtbike.test.mjs  # Dirt Bike SD files, pads, Apple II speed on ROM DOS (DIRTBIKE_DSK = real disk)
+& $node codegen\tools\port-starwars.test.mjs  # Star Wars boot/RWTS/LC/pads; set STARWARS_DSK for the exact image
 ```
 
 C++ CPU unit tests (`emulator/Badger6502VMTest`, MSTest): **Test → Run All Tests** in
@@ -324,6 +325,18 @@ secrets. Nothing to configure and nothing to commit. (The only "secret" is the s
   returns to the DOS. WASM play covered the title, the menu, a race, the saved setting
   and a staged record; no board trial yet. See
   [`docs/porting-logs/dirt-bike.md`](../docs/porting-logs/dirt-bike.md).
+- **Star Wars (SD-card port, experimental):**
+  `node codegen\tools\port-starwars.mjs <STARWARS.DSK> <out>` builds
+  `STARWARS\STAR0800.PRG` and a patched `STARWARS.DSK`; copy the folder to
+  the card, then `CD STARWARS` and `BRUN STAR0800.PRG 0800`. The exact
+  owner image is fingerprinted. The loader replays the self-booting runs,
+  copies the upper 12 KB ROM into language-card bank 1 and puts the persistent
+  direct-SNES resident at `$DE00`. Start maps that bank; no `$C070` NMI is
+  used. The `$CB20` RWTS shim preserves the 512-byte SD sector's other half on
+  writes and is fed by a contiguous 140 KB card file. WASM verification reaches
+  the hires title, welcome text and active pad-started gameplay (B/Left/Start
+  observed); a full mission, board trial, saves/high score persistence and
+  timing remain open. See [`docs/porting-logs/star-wars.md`](../docs/porting-logs/star-wars.md).
 - **Disk II spin-up gap:** after the motor stops, the emulated drive gives no data for
   one second after motor-on, so Apple Pascal disks report error 9 between slow
   accesses (recorded in `EMULATOR.md`; not changed).

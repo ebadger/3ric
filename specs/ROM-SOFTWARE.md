@@ -581,6 +581,42 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
     BASIC overlay off so `$9000-$BFFF` is the program. No ROM, VM, web bridge
     or hardware change. The game runs at the 3RIC clock.
   - **Acceptance and limits:** see [`docs/porting-logs/sargon-iii.md`](../docs/porting-logs/sargon-iii.md).
+- **Star Wars SD-card port:** `codegen/tools/port-starwars.mjs` turns the
+  owner-supplied 140 KB Five Star crack (SHA-256
+  `94936ed97a4f0667368b3adc4b926dcc082f8bb64c4cd1758dacd241b5a06de3`) into a
+  `STARWARS/` folder (`CD STARWARS`, `BRUN STAR0800.PRG 0800`). The card copy
+  is a byte-checked, converter-patched `STARWARS.DSK`; game data stays local,
+  and the repository contains only the converter and 6502 glue
+  (`codegen/patches/starwars/`).
+  - **Boot contract:** the PRG replaces the Disk II bootstrap. It reads the
+    crack's logical track 0 sectors 0-9 to `$B600-$BFFF`, then track 0 sector 7
+    through track 3 sector 2 to `$8A00-$B5FF` (44 pages), and enters `$9C00`.
+    It copies 3ric's upper 12 KB ROM into language-card bank 1, installs the
+    controller resident at `$DE00`, then restores upper-ROM reads (`$C082`)
+    for the title/opening. `$9000-$BFFF` is RAM (`$C007`), `$CAFE` is cleared,
+    the 3RIC ROM/SD routine ABI is fingerprinted, and the DSK must occupy an
+    unbroken FAT chain.
+  - **Disk I/O:** the game's `$B7B5` DOS 3.3 RWTS wrapper keeps its normal
+    IOB at `$B7E8`. The converter redirects its `JSR $BD00` to `$CB20`,
+    outside the `$C800-$C9FF` SD buffer and above `$CAFE`. IOB +4/+5 are
+    logical track/sector, +8/+9 the 256-byte buffer, +`$0C` the command
+    (0 seek, 1 read, 2 write), and +`$0D` status. A DSK sector is half of
+    `base + (T*16+S)/2` through ROM `sd_readsector` / `sd_writesector`;
+    writes preserve the other half of the 512-byte SD sector. The base LBA is
+    stored at `$CFF0-$CFF3`. The shim selects ROM with `$C082` only around
+    those calls, so the title can later map the copied bank-1 image.
+  - **Input:** converter-checked copies of the PREAD call sites and Apple II
+    button reads are redirected to the pad code at `$DE00`. The title's
+    `$BF2C` Start-wait maps bank 1 (`$C08B`) immediately before its JSR. The
+    resident clocks both SNES pads directly on VIA1 port B, so neither `$C070`
+    nor its paddle-timer NMI is used. D-pad left/right and up/down feed paddles
+    0 and 1, B/X is button 0, and A/Y/Start is button 1. Physical-keyboard
+    behaviour is not replaced. The game runs at the 3RIC clock.
+  - **Trust and limits:** only the exact input fingerprint is accepted. The
+    original folder reaches the hires title, welcome text and pad-started
+    gameplay; synthetic coverage proves both FAT cluster sizes, read/write,
+    LC copy, controls and refusal cases. A full mission, physical board,
+    saves/high score persistence and timing remain open.
 - **Chessmaster 2000 SD-card port:** `codegen/tools/port-cm2k.mjs` turns the
   owner-supplied program and games disks (version 1.3) into a `CM2K/` folder
   (`CD CM2K`, `BRUN CM2K.PRG 0800`). The two images stay 140 KB DOS-order files
@@ -1091,6 +1127,7 @@ audio`; the program separately writes its editor and playhead into text video RA
 | Jungle Hunt SD-card port | Experimental / emulator-verified | `codegen/tools/port-jungle.test.mjs` drives the real loader and RWTS shim on the ROM DOS with a synthetic disk at 512-byte and 4 KB clusters (boot layout, a sector read, the pace and reset patches, and missing, fragmented, ROM and wrong-disk refusals). With `JH_DSK`, the original disk draws the hires title, Space reaches the options, another Space starts the game, and one paced frame was 97,150 cycles. A finished scene and the physical board are open; requires a contiguous file and the current ROM's SD routines. Speaker loops stay at the 3RIC clock. See [`docs/porting-logs/jungle-hunt.md`](../docs/porting-logs/jungle-hunt.md). |
 | Pitstop II SD-card port | Experimental / emulator-verified | `codegen/tools/port-pitstop.test.mjs` assembles the resident and checks the patch sites. With `PITSTOP_DSK`, the original disk boots to the title, then the players, skill and laps questions, and a pad read returns left/centre/right without a `$C070` strobe. A race, Techno Car Racing (also on that disk) and the physical board are open. The game runs at the 3RIC clock. See [`docs/porting-logs/pitstop-ii.md`](../docs/porting-logs/pitstop-ii.md). |
 | Sargon III SD-card port | Experimental / emulator-verified | `codegen/tools/port-sargon3.test.mjs` drives the real loader and RWTS shim on the ROM DOS with a synthetic disk at 512-byte and 4 KB clusters (boot layout, a sector read, a read-modify-write that keeps the other half of the SD sector, and missing, fragmented, ROM and wrong-disk refusals). With `SARGON_DSK`, the original disk reaches the title and Ctrl-N asks `NEW GAME?`. The startup position is still reported as stalemate, so a played game is not demonstrated; the hires board and the physical board are open. Requires a contiguous file and the current ROM's SD routines. The game runs at the 3RIC clock. See [`docs/porting-logs/sargon-iii.md`](../docs/porting-logs/sargon-iii.md). |
+| Star Wars SD-card port | Experimental / emulator-verified | `codegen/tools/port-starwars.test.mjs` proves boot reconstruction, the `$CB20` RWTS (read/write and odd-half RMW), language-card ROM copy, `$DE00` direct-pad input, 512-byte/4 KB FAT32 clusters and all refusals. With `STARWARS_DSK`, the exact image reaches the hires title and welcome screen, Start maps bank 1 and active hires gameplay runs with B/Left/Start state observed. A full mission, board trial, saves/high score persistence and timing are open. |
 | Chessmaster 2000 SD-card port | Experimental / emulator-verified | `codegen/tools/port-cm2k.test.mjs` drives the real loader and RWTS shim on the ROM DOS with synthetic disks at 512-byte and 4 KB clusters (boot layout, a sector read, a read-modify-write that keeps the other half of the SD sector, the disk swap, and missing, fragmented, ROM and wrong-disk refusals). With `CM2K_DISKS`, the original disks boot to the menu, decline the joystick, start a game and play `E2-E4` with the program answering `C7-C5`. The hires board, a saved game, the joystick and the physical board are open; requires contiguous files and the current ROM's SD routines. The game runs at the 3RIC clock. |
 | Conan SD-card port | Experimental / emulator-verified | `codegen/tools/port-conan.test.mjs` drives the real loader and RWTS shim on the ROM DOS with synthetic disks at 512-byte and 4 KB clusters (a sector read, a read-modify-write that keeps the other half of the SD sector, drive 2, drive 0 as the other side, track 40, and missing, fragmented, ROM and wrong-disk refusals). With `CONAN_DISKS`, the original disks pass the splash, the title and the side-2 prompt; `$A000` is then side 2's `JMP $A0A9`, hires page 1 has pixels, and the shim is still at `$BD00`. A played level, the joystick and the physical board are open; requires contiguous files and the current ROM's SD routines. The game runs at the 3RIC clock. |
 | Clue Master Detective SD-card port | Experimental / emulator-verified | `codegen/tools/port-clue.test.mjs` drives the real loader and ProDOS block shim on the ROM DOS with synthetic disks at 512-byte and 4 KB clusters (a block read, a read-modify-write that keeps the other half of the SD sector, drive 2, `$D370` in both banks, and missing, fragmented, ROM and wrong-disk refusals). With `CLUE_DISKS`, the original disks reach the hires intro, a key enters the relocated main, and Return on Start New Game gets past the following module load. A played game, the hires board, a save, the joystick and the physical board are open; requires contiguous files, these five `CLUE.SYSTEM` blocks, and the current ROM's SD routines. The game runs at the 3RIC clock. |
