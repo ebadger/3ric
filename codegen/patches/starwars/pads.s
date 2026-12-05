@@ -52,6 +52,7 @@ buttons:
 scan_pads:
         phx
         phy
+        bit $C08B
         lda #$C0
         sta VIA1_DDRB
         stz VIA1_ORB

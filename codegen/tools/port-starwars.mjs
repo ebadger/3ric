@@ -29,7 +29,7 @@ export const DSK_BYTES = 143360;
 export const SD_SECTORS = 280;
 export const DISK_SHA256 = "94936ed97a4f0667368b3adc4b926dcc082f8bb64c4cd1758dacd241b5a06de3";
 export const ENTRY = 0x9c00;
-export const RWTS_ORG = 0xcb20;
+export const RWTS_ORG = 0xcc40;
 export const PADS_ORG = 0xde00;
 export const PORT_BASE = 0xcff0;
 export const BOOT_CHUNKS = [
@@ -115,7 +115,7 @@ export function buildGlue(rom) {
     throw new Error("Star Wars RWTS org");
   }
   if (pads.org !== PADS_ORG) throw new Error("Star Wars pad resident org");
-  if (rwts.bytes.length !== rwtsLength || rwtsLength <= 0x100 || symbols.RWTS_END > 0xcd00) {
+  if (rwts.bytes.length !== rwtsLength || rwtsLength <= 0x100 || symbols.RWTS_END > 0xcd6c) {
     throw new Error(`Star Wars RWTS image length $${rwtsLength.toString(16)}`);
   }
   if (pads.bytes.length !== padsLength || padsLength <= 0 || symbols.PADS_END > 0xe000) {
@@ -207,15 +207,39 @@ export function buildFolder(disk, rom) {
   };
 }
 
+function canonicalPath(filename) {
+  const resolved = path.resolve(filename);
+  if (fs.existsSync(resolved)) return fs.realpathSync.native(resolved).toLowerCase();
+  const parent = path.dirname(resolved);
+  const name = path.basename(resolved);
+  try {
+    return path.join(fs.realpathSync.native(parent), name).toLowerCase();
+  } catch {
+    return resolved.toLowerCase();
+  }
+}
+
+export function validateOutputPaths(inputPath, outDir) {
+  const directory = path.join(path.resolve(outDir), FOLDER);
+  const destination = path.join(directory, DSK_NAME);
+  if (canonicalPath(inputPath) === canonicalPath(destination)) {
+    throw new Error("refusing to overwrite the input STARWARS.DSK");
+  }
+  if (fs.existsSync(directory)) {
+    throw new Error(`refusing to overwrite existing output folder ${directory}`);
+  }
+  return directory;
+}
+
 function main() {
   const [diskPath, outDir] = process.argv.slice(2);
   if (!diskPath || !outDir) {
     console.error("usage: node codegen/tools/port-starwars.mjs <STARWARS.DSK> <output-dir>");
     process.exit(2);
   }
+  const directory = validateOutputPaths(diskPath, outDir);
   const { files } = buildFolder(fs.readFileSync(diskPath), readRom());
-  const directory = path.join(outDir, FOLDER);
-  fs.mkdirSync(directory, { recursive: true });
+  fs.mkdirSync(directory);
   for (const [name, bytes] of Object.entries(files)) {
     fs.writeFileSync(path.join(directory, name), bytes);
   }

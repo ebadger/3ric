@@ -9,19 +9,28 @@ SD_WRITE    = $E21C
 SDBUF       = $C800
 PORT_BASE   = $CFF0
 
-        .org $CB20
+        .org $CC40
 
 rwts_entry:
         sty $48
         sta $49
-        sta iob+1
-        sty iob
-        ldx #9
+        pha                     ; stack: IOB high
+        phy                     ; stack: IOB low
+        lda #0
+        cmp $DE00
+        bne rw_lc
+        pha
+        bra rw_save
+rw_lc:
+        lda #1
+        pha                     ; stack: incoming LC-mode flag
 rw_save:
+        ldx #9
+rw_save_b:
         lda $B0,x
-        sta zsave,x
+        pha                     ; stack: B9..B0
         dex
-        bpl rw_save
+        bpl rw_save_b
         ldy #$0C
         lda ($48),y
         bne rw_cmd
@@ -35,34 +44,31 @@ rw_cmd:
         lda ($48),y
         cmp #35
         bcs rw_fail
-        asl a
-        asl a
-        asl a
-        asl a
-        sta idx
-        lda #0
-        rol a
-        sta idx+1
+        sta $B0
+        stz $B1
+        ldx #4
+rw_shift:
+        asl $B0
+        rol $B1
+        dex
+        bne rw_shift
         ldy #5
         lda ($48),y
         cmp #16
         bcs rw_fail
         clc
-        adc idx
-        sta idx
+        adc $B0
+        sta $B0
         bcc rw_half
-        inc idx+1
+        inc $B1
 rw_half:
-        lda idx
-        and #1
-        sta half
-        lsr idx+1
-        ror idx
+        lsr $B1
+        ror $B0
         clc
-        lda idx
+        lda $B0
         adc PORT_BASE
         sta $B0
-        lda idx+1
+        lda $B1
         adc PORT_BASE+1
         sta $B1
         lda #0
@@ -78,13 +84,24 @@ rw_half:
         bit $C082
         bit $C082
         jsr SD_READ
+        tsx
+        lda $010B,x
+        bne rw_read_lc
         bit $C082
         bit $C082
-        lda iob
+        bra rw_read_iob
+rw_read_lc:
+        bit $C08B
+        bit $C08B
+rw_read_iob:
+        tsx
+        lda $010C,x
         sta $48
-        lda iob+1
+        lda $010D,x
         sta $49
-        lda half
+        ldy #5
+        lda ($48),y
+        and #1
         clc
         adc #>SDBUF
         sta rw_rd+2
@@ -121,11 +138,20 @@ rw_wr:
         bit $C082
         bit $C082
         jsr SD_WRITE
+        tsx
+        lda $010B,x
+        bne rw_write_lc
         bit $C082
         bit $C082
-        lda iob
+        bra rw_write_iob
+rw_write_lc:
+        bit $C08B
+        bit $C08B
+rw_write_iob:
+        tsx
+        lda $010C,x
         sta $48
-        lda iob+1
+        lda $010D,x
         sta $49
 rw_ok:
         lda #0
@@ -133,21 +159,20 @@ rw_ok:
 rw_bad:
         lda #$40
 rw_done:
+        tay
+        ldx #0
+rw_rest:
+        pla
+        sta $B0,x
+        inx
+        cpx #10
+        bne rw_rest
+        pla                     ; incoming LC-mode flag
+        pla                     ; IOB low
+        pla                     ; IOB high
+        tya
         ldy #$0D
         sta ($48),y
-        pha
-        ldx #9
-rw_rest:
-        lda zsave,x
-        sta $B0,x
-        dex
-        bpl rw_rest
-        pla
         cmp #1
         rts
-
-half:   .byte 0
-idx:    .word 0
-iob:    .word 0
-zsave:  .res 10
 rwts_end:

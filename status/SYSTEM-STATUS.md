@@ -332,11 +332,14 @@ secrets. Nothing to configure and nothing to commit. (The only "secret" is the s
   owner image is fingerprinted. The loader replays the self-booting runs,
   copies the upper 12 KB ROM into language-card bank 1 and puts the persistent
   direct-SNES resident at `$DE00`. Start maps that bank; no `$C070` NMI is
-  used. The `$CB20` RWTS shim preserves the 512-byte SD sector's other half on
-  writes and is fed by a contiguous 140 KB card file. WASM verification reaches
+  used. The `$CC40` RWTS shim preserves the 512-byte SD sector's other half on
+  writes, computes all 35 tracks and restores the incoming LC mapping; it is
+  fed by a contiguous 140 KB card file. WASM verification reaches
   the hires title, welcome text and active pad-started gameplay (B/Left/Start
-  observed); a full mission, board trial, saves/high score persistence and
-  timing remain open. See [`docs/porting-logs/star-wars.md`](../docs/porting-logs/star-wars.md).
+  observed). Start/setup reuses RAM2 and no later RWTS call occurred in the
+  measured window; a full mission, board trial, later disk use, saves/high
+  score persistence and timing remain open. See
+  [`docs/porting-logs/star-wars.md`](../docs/porting-logs/star-wars.md).
 - **Disk II spin-up gap:** after the motor stops, the emulated drive gives no data for
   one second after motor-on, so Apple Pascal disks report error 9 between slow
   accesses (recorded in `EMULATOR.md`; not changed).

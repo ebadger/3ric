@@ -52,29 +52,37 @@ BRUN STAR0800.PRG 0800
 The loader fingerprints the ROM DOS/SD ABI, `FLOAD`s the first 256 bytes to
 obtain the first cluster, verifies the first sector and walks the FAT chain.
 Missing, fragmented and wrong-disk cases stop with a visible message. It
-reconstructs the two boot runs above, installs the residents, then calls
-`HOME`, `SETKBD`, `SETVID` and `INIT` before entering `$9C00`.
+reconstructs the two boot runs above, copies the upper-ROM bank, then calls
+`HOME`, `SETKBD`, `SETVID` and `INIT`. It installs the residents after `INIT`
+so DOS initialization cannot erase them, then enters `$9C00`.
 
-**RWTS.** `codegen/patches/starwars/shim.s` lives at `$CB20-$CC38`, outside
-the SD routine's `$C800-$C9FF` sector buffer and above the `$CAFE` NMI nest.
+**RWTS.** `codegen/patches/starwars/shim.s` lives at `$CC40-$CD65`, outside
+the SD routine's `$C800-$C9FF` sector buffer, `$CC00-$CC3B` FAT variables,
+`$CAFE` and live DOS state beginning at `$CD6C`.
 The DSK's `$B7B7` is changed from `JSR $BD00` to this entry. Each logical
 256-byte DSK sector is one half of card sector `base + (T*16+S)/2`; read and
 write use `sd_readsector` / `sd_writesector`. Write is read-modify-write, so
-the other half survives. The shim selects upper ROM with `$C082` around each
-SD call and restores `$48/$49` after the ROM routines.
+the other half survives. The IOB mapping and `$B0-$B9` use the stack, and the
+track×16 calculation is 16-bit so tracks 32-34 cannot alias the boot tracks.
+The shim selects upper ROM with `$C082` around each raw SD call, then restores
+bank 1 before copying the IOB buffer whenever it was active on entry.
+Start/setup later reuses RAM2, including this resident's pages; no post-welcome
+RWTS call occurred in the measured gameplay window.
 
 **Language-card copy.** The game's mission setup clears and reuses almost all
 of RAM2 and the lower language-card pages. The loader therefore copies all
-12 KB of the current 3RIC upper ROM into language-card bank 1, but restores
-ROM reads before the title. Runtime `$DE00-$DFFF` remained byte-identical
+12 KB of the current 3RIC upper ROM into language-card bank 1 through
+write-only `$C089`, which keeps the ROM/NMI vectors readable for the whole
+copy, but restores ROM reads before the title. Runtime `$DE00-$DFFF` remained byte-identical
 through the measured mission run, so the controller resident is installed
 there. No ROM, VM, web bridge or hardware change is required.
 
 **Controls.** `codegen/patches/starwars/pads.s` is at `$DE00`. The converter
 patches the duplicate PREAD sites, both button-0 reads, the combined button
 checks and the Start loop. The `$BF2C` Start wait first executes `$C08B`,
-mapping bank 1, then calls the resident. Subsequent calls run directly in
-language-card RAM. The resident sets VIA1 PB6/PB7 to outputs, latches and
+mapping bank 1, then calls the resident; `scan_pads` executes a second
+`$C08B` before its stores, so bank-1 writes are enabled. Subsequent calls
+run directly in language-card RAM. The resident sets VIA1 PB6/PB7 to outputs, latches and
 clocks both SNES pads, and never strobes `$C070`:
 
 | Input | Result |
@@ -90,13 +98,15 @@ clocks both SNES pads, and never strobes `$C070`:
 the exact boot map. It boots a synthetic folder on the unchanged ROM DOS with
 512-byte and 4 KB FAT clusters, reads track 4 sector 0, reads the odd sector,
 writes sector 0, reads both back and proves the other half is unchanged. It
-also calls paddle 0, B and Start from the LC resident. Missing, fragmented,
-wrong-ROM and wrong-disk loader paths must stop before entry. The converter
-rejects every SHA-256 except the image above.
+then reads/writes track 34 sector 15 into an LC-mapped `$DD00` buffer and
+proves the adjacent half and track 2 stay unchanged. It also calls paddle 0,
+B and Start from the LC resident. Missing, fragmented, wrong-ROM and
+wrong-disk loader paths stop before entry. The CLI refuses another SHA-256
+and refuses to overwrite its input or an existing destination.
 
 With `STARWARS_DSK` set to the owner image, the exact converter output reaches
 the hires title, a key reaches `WELCOME TO STAR WARS`, and SNES Start maps
-bank 1 and enters hires gameplay. The measured gameplay frame contained 6,972
+bank 1 and enters hires gameplay. The measured gameplay frame contained 6,986
 lit pixels; B, Left and Start were observed in the resident's button/paddle
 state, and the run executed past 250 million emulated cycles without entering
 the monitor's BREAK handler.

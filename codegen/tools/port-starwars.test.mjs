@@ -5,21 +5,41 @@
 // replacement and direct pads. STARWARS_DSK adds the exact owner image.
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import { assemble } from "./asm6502.mjs";
 import harness from "./harness.cjs";
-import { buildSparseFat32 } from "./ultima5/fat32.mjs";
+import { buildFat32Image, buildSparseFat32, readFat32 } from "./ultima5/fat32.mjs";
 import * as P from "./port-starwars.mjs";
 
 const rom = P.readRom();
 const glue = P.buildGlue(rom);
 const symbols = glue.symbols;
 
-assert.equal(glue.rwts.org, 0xcb20);
-assert.ok(glue.rwts.org > 0xcafe && glue.rwts.symbols.RWTS_END < 0xcd00,
-  "RWTS clears $CAFE and the C800-C9FF SD buffer");
+assert.equal(glue.rwts.org, 0xcc40);
+assert.ok(glue.rwts.org >= 0xcc40 && glue.rwts.symbols.RWTS_END <= 0xcd6c,
+  "RWTS clears live KEYSTATE/FAT variables, $CAFE, DOS state and the SD buffer");
 assert.equal(glue.pads.org, 0xde00);
 assert.ok(glue.pads.symbols.PADS_END < 0xe000, "pad resident stays in the unused LC pages");
 assert.ok(glue.loader.symbols.LOADER_END <= 0x2000, "loader stays below scratch at $2000");
+assert.deepEqual(
+  Array.from(glue.loader.bytes.slice(
+    glue.loader.symbols.COPY_LC_DST - glue.loader.org - 8,
+    glue.loader.symbols.COPY_LC_DST - glue.loader.org,
+  )),
+  [0x2c, 0x89, 0xc0, 0x2c, 0x89, 0xc0, 0xa0, 0x00],
+  "LC image copy uses write-only C089 and leaves ROM readable",
+);
+const baseHigh = glue.loader.symbols.BASE + 3;
+const dataHigh = glue.loader.symbols.DATASTART + 3;
+const clusterEnd = glue.loader.symbols.CLUSTER_DONE - glue.loader.org;
+const topByteAdd = [0xad, baseHigh & 0xff, baseHigh >> 8,
+  0x6d, dataHigh & 0xff, dataHigh >> 8,
+  0x8d, baseHigh & 0xff, baseHigh >> 8];
+const clusterBytes = glue.loader.bytes.slice(clusterEnd, clusterEnd + 48);
+assert.ok(
+  clusterBytes.some((_, i) => topByteAdd.every((value, j) => clusterBytes[i + j] === value)),
+  "cluster LBA addition keeps datastart's top byte",
+);
 
 function sector(track, number) {
   return P.sectorOffset(track, number);
@@ -33,6 +53,8 @@ function syntheticProgram() {
         .org $9C24
 test_entry:
         cld
+        bit $C08B
+        bit $C08B
 
         lda #4
         sta $B7EC
@@ -48,7 +70,7 @@ test_entry:
         lda #$B7
         jsr $B7B5
         lda $3000
-        sta $80
+        sta $DF00
 
         lda #1
         sta $B7ED
@@ -62,7 +84,7 @@ test_entry:
         lda #$B7
         jsr $B7B5
         lda $3100
-        sta $81
+        sta $DF01
 
         lda #0
         sta $B7ED
@@ -89,7 +111,7 @@ test_entry:
         lda #$B7
         jsr $B7B5
         lda $3100
-        sta $84
+        sta $DF04
 
         lda #0
         sta $B7ED
@@ -103,17 +125,63 @@ test_entry:
         lda #$B7
         jsr $B7B5
         lda $3000
-        sta $83
+        sta $DF03
 
-        bit $C08B
-        bit $C08B
+        lda #34
+        sta $B7EC
+        lda #15
+        sta $B7ED
+        lda #<$DD00
+        sta $B7F0
+        lda #>$DD00
+        sta $B7F1
+        lda #1
+        sta $B7F4
+        ldy #$E8
+        lda #$B7
+        jsr $B7B5
+        lda $DD00
+        sta $DF08
+
+        inc $DD00
+        lda #2
+        sta $B7F4
+        ldy #$E8
+        lda #$B7
+        jsr $B7B5
+        lda #1
+        sta $B7F4
+        ldy #$E8
+        lda #$B7
+        jsr $B7B5
+        lda $DD00
+        sta $DF0A
+
+        lda #14
+        sta $B7ED
+        ldy #$E8
+        lda #$B7
+        jsr $B7B5
+        lda $DD00
+        sta $DF0B
+
+        lda #2
+        sta $B7EC
+        lda #15
+        sta $B7ED
+        ldy #$E8
+        lda #$B7
+        jsr $B7B5
+        lda $DD00
+        sta $DF09
+
         ldx #0
         jsr $${symbols.PAD_AXIS.toString(16)}
-        sty $85
+        sty $DF05
         jsr $${symbols.BUTTON0.toString(16)}
-        sta $86
+        sta $DF06
         jsr $${symbols.BUTTON1.toString(16)}
-        sta $87
+        sta $DF07
         lda #$AA
         sta $82
 hang:
@@ -140,6 +208,9 @@ function syntheticDisk() {
   disk.set(syntheticProgram(), 0x9c00 - 0x8a00 + sector(0, 7));
   disk[sector(4, 0)] = 0x5a;
   disk[sector(4, 1)] = 0x11;
+  disk[sector(34, 14)] = 0x44;
+  disk[sector(34, 15)] = 0x77;
+  disk[sector(2, 15)] = 0x22;
   return P.patchDisk(disk, symbols);
 }
 
@@ -174,6 +245,25 @@ async function boot(files, fatOptions = {}, beforeRun) {
   assert.equal(memory[0xb7b8], symbols.RWTS_ENTRY & 0xff);
   assert.equal(memory[0xb7b9], symbols.RWTS_ENTRY >> 8);
   assert.equal(memory[0x9c00], 0x20);
+  const startPatch = P.diskPatches(symbols).find((p) => p.track === 28 && p.sector === 5);
+  assert.deepEqual(
+    startPatch.after.slice(0, 6),
+    [0x2c, 0x8b, 0xc0, 0x20, symbols.BUTTON1 & 0xff, symbols.BUTTON1 >> 8],
+  );
+  assert.deepEqual(
+    Array.from(glue.pads.bytes.slice(
+      glue.pads.symbols.SCAN_PADS - glue.pads.org + 2,
+      glue.pads.symbols.SCAN_PADS - glue.pads.org + 5,
+    )),
+    [0x2c, 0x8b, 0xc0],
+    "the LC pad scan completes the second C08B access before storing state",
+  );
+  assert.equal(disk[sector(4, 0)], 0x5a);
+  assert.equal(disk[sector(4, 1)], 0x11);
+  const rawCard = buildFat32Image({ [P.FOLDER]: syntheticFiles() });
+  const cardDisk = readFat32(rawCard).tree[P.FOLDER][P.DSK_NAME];
+  assert.equal(cardDisk[sector(4, 0)], 0x5a);
+  assert.equal(cardDisk[sector(4, 1)], 0x11);
   console.log(`PASS layout: RWTS $${symbols.RWTS_ENTRY.toString(16)}, pads $${symbols.PAD_AXIS.toString(16)}`);
 }
 
@@ -184,7 +274,7 @@ for (const [label, options] of [
   const { session, vm } = await boot(syntheticFiles(), options, (vm) => {
     vm.setGamepadState(0, (1 << 0) | (1 << 3) | (1 << 6));
   });
-  for (let i = 0; i < 1500 && vm.peek(0x82) !== 0xaa && vm.peek(0x82) !== 0xee; i++) {
+  for (let i = 0; i < 1500 && vm.peek(0x82) !== 0xaa && vm.peek(0x82) !== 0xa1 && vm.peek(0x82) !== 0xee; i++) {
     vm.run(50000);
   }
   assert.equal(
@@ -194,21 +284,17 @@ for (const [label, options] of [
       vm.drainOutput() + "\n" + session.textScreen().join("\n")
     )})`,
   );
-  assert.equal(vm.peek(0x80), 0x5a, `${label}: RWTS read T4/S0`);
-  assert.equal(vm.peek(0x81), 0x11, `${label}: RWTS reads the original odd half`);
-  assert.equal(vm.peek(0x83), 0x5b, `${label}: RWTS write/read-back`);
-  if (vm.peek(0x84) !== 0x11) {
-    console.log("RWTS debug", {
-      b3000: vm.peek(0x3000).toString(16),
-      b3100: vm.peek(0x3100).toString(16),
-      saved: vm.peek(0x84).toString(16),
-      iob: Array.from({ length: 16 }, (_, i) => vm.peek(0xb7e8 + i).toString(16).padStart(2, "0")).join(" "),
-    });
-  }
-  assert.equal(vm.peek(0x84), 0x11, `${label}: write preserved the other half-sector`);
-  assert.equal(vm.peek(0x85), 0x00, `${label}: left paddle`);
-  assert.equal(vm.peek(0x86), 0x80, `${label}: B fires`);
-  assert.equal(vm.peek(0x87), 0x80, `${label}: Start is button 1`);
+  assert.equal(vm.peekMapped(0xdf00), 0x5a, `${label}: RWTS read T4/S0`);
+  assert.equal(vm.peekMapped(0xdf01), 0x11, `${label}: RWTS reads the original odd half`);
+  assert.equal(vm.peekMapped(0xdf03), 0x5b, `${label}: RWTS write/read-back`);
+  assert.equal(vm.peekMapped(0xdf04), 0x11, `${label}: write preserved the other half-sector`);
+  assert.equal(vm.peekMapped(0xdf05), 0x00, `${label}: left paddle`);
+  assert.equal(vm.peekMapped(0xdf06), 0x80, `${label}: B fires`);
+  assert.equal(vm.peekMapped(0xdf07), 0x80, `${label}: Start is button 1`);
+  assert.equal(vm.peekMapped(0xdf08), 0x77, `${label}: RWTS reads track 34`);
+  assert.equal(vm.peekMapped(0xdf0a), 0x78, `${label}: RWTS writes track 34`);
+  assert.equal(vm.peekMapped(0xdf0b), 0x44, `${label}: RMW preserves track 34's other half`);
+  assert.equal(vm.peekMapped(0xdf09), 0x22, `${label}: track 34 does not alias track 2`);
   assert.equal(vm.peek(symbols.RWTS_ENTRY), glue.rwts.bytes[0], `${label}: RWTS resident`);
   assert.equal(vm.peekMapped(symbols.PAD_AXIS), glue.pads.bytes[0], `${label}: LC pad resident`);
   console.log(`PASS loader, ROM copy, RWTS and pads on ${label}`);
@@ -254,6 +340,11 @@ await expectFailure(
 {
   const bad = new Uint8Array(P.DSK_BYTES);
   assert.throws(() => P.buildFolder(bad, rom), /not the supported Star Wars disk/);
+  const root = path.resolve("__starwars_output_guard__");
+  assert.throws(
+    () => P.validateOutputPaths(path.join(root, P.FOLDER, P.DSK_NAME), root),
+    /overwrite the input/,
+  );
   console.log("PASS converter refuses another disk hash");
 }
 

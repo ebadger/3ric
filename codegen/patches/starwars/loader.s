@@ -3,7 +3,7 @@
 ; STARWARS.DSK is a contiguous 140 KB DOS-order image. The converter has
 ; redirected its RWTS and input sites to the residents. This loader locates the
 ; card file, reconstructs the original boot-time memory image, installs the
-; RWTS at $CB20 and pads at language-card $DE00, and enters at $9C00.
+; RWTS at $CC40 and pads at language-card $DE00, and enters at $9C00.
 
 COUT        = $FDED
 SETVID      = $FE93
@@ -19,7 +19,7 @@ FAT_SPC     = $CC32
 SDBUF       = $C800
 SCRATCH     = $2000
 PORT_BASE   = $CFF0
-RWTS_ORG    = $CB20
+RWTS_ORG    = $CC40
 PADS_ORG    = $DE00
 CTRL_D      = $84
 CR          = $8D
@@ -192,7 +192,7 @@ cluster_done:
         adc datastart+2
         sta base+2
         lda base+3
-        adc #0
+        adc datastart+3
         sta base+3
         jsr read_base
         ldx #0
@@ -307,8 +307,8 @@ copy_rom_src:
         sta SCRATCH,y
         iny
         bne copy_rom_src
-        bit $C08B
-        bit $C08B
+        bit $C089
+        bit $C089
         ldy #0
 copy_lc_dst:
         lda SCRATCH,y
@@ -319,6 +319,16 @@ copy_lc_dst:
         inc copy_lc_dst+2
         dex
         bne copy_lc_page
+
+        bit $C082
+        bit $C082
+
+        ldx #$FF
+        txs
+        jsr $FC58
+        jsr $FE89
+        jsr SETVID
+        jsr $FB2F
 
         ldy #0
 copy_rwts:
@@ -332,6 +342,8 @@ copy_rwts_rest:
         iny
         cpy #RWTS_REST
         bne copy_rwts_rest
+        bit $C089
+        bit $C089
         ldy #0
 copy_pads:
         lda pads_image,y
@@ -341,13 +353,6 @@ copy_pads:
         bne copy_pads
         bit $C082
         bit $C082
-
-        ldx #$FF
-        txs
-        jsr $FC58
-        jsr $FE89
-        jsr SETVID
-        jsr $FB2F
         jmp $9C00
 
 bad_place:
