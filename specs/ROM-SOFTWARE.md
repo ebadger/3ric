@@ -591,13 +591,15 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
   - **Boot contract:** the PRG replaces the Disk II bootstrap. It reads the
     crack's logical track 0 sectors 0-9 to `$B600-$BFFF`, then track 0 sector 7
     through track 3 sector 2 to `$8A00-$B5FF` (44 pages), and enters `$9C00`.
-    It copies 3ric's upper 12 KB ROM into language-card bank 1 through the
-    write-only `$C089` path, keeping ROM/NMI vectors visible for the whole
-    copy, installs the controller resident at `$DE00`, then restores
-    upper-ROM reads (`$C082`) for the title/opening. The RWTS and pads are
-    installed after monitor `INIT`. `$9000-$BFFF` is RAM (`$C007`), `$CAFE` is
-    cleared, the 3RIC ROM/SD routine ABI is fingerprinted, and the DSK must
-    occupy an unbroken FAT chain.
+    It runs monitor `HOME`, `SETKBD`, `SETVID` and `INIT`, then copies 3ric's
+    upper 12 KB ROM into language-card bank 1 through the write-only `$C089`
+    path, keeping ROM/NMI vectors visible for the whole copy. The RWTS and
+    controller resident are then installed after monitor `INIT`, and upper-ROM
+    reads (`$C082`) are restored for the title/opening. `$9000-$BFFF` is RAM
+    (`$C007`), `$CAFE` is cleared, the 3RIC ROM/SD routine ABI is fingerprinted,
+    and the DSK must occupy an unbroken FAT chain. The converter creates
+    missing output parents, then creates the final `STARWARS/` directory
+    exclusively so an existing output folder is never replaced.
   - **Disk I/O:** the game's `$B7B5` DOS 3.3 RWTS wrapper keeps its normal
     IOB at `$B7E8`. The converter redirects its `JSR $BD00` to `$CC40`,
     outside the `$C800-$C9FF` SD buffer, PS/2/FAT state and below live DOS
@@ -609,10 +611,14 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
     stored at `$CFF0-$CFF3`. The shim records whether bank 1 was active,
     selects ROM with `$C082` only around the raw SD call, restores `$C08B`
     before the IOB buffer copy/return and uses a true 16-bit track×16.
+    Invalid commands, tracks or sectors return status/carry `$40`/set, while
+    command 0 succeeds without touching the card.
     Start/setup reuses RAM2, so this resident is the opening/mount path;
     no later RWTS call occurred in the measured gameplay window.
   - **Input:** converter-checked copies of the PREAD call sites and Apple II
-    button reads are redirected to the pad code at `$DE00`. The title's
+    button reads are redirected to the one-page pad code at `$DE00-$DEFF`.
+    The build rejects a resident larger than 256 bytes because the loader's
+    page-length copy cannot safely copy a second page. The title's
     `$BF2C` Start-wait maps bank 1 (`$C08B`) immediately before its JSR; the
     resident repeats `$C08B` before writes so bank-1 storage is enabled. It
     clocks both SNES pads directly on VIA1 port B, so neither `$C070` nor its
@@ -621,8 +627,10 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
     is not replaced. The game runs at the 3RIC clock.
   - **Trust and limits:** only the exact input fingerprint is accepted. The
     original folder reaches the hires title, welcome text and pad-started
-    gameplay; synthetic coverage proves both FAT cluster sizes, read/write,
-    LC copy, controls and refusal cases. A full mission, physical board,
+    gameplay; synthetic coverage proves both FAT cluster sizes, seek/read/write
+    and invalid-IOB handling in ROM and language-card modes, the copied ROM
+    bytes/vectors, both controllers, every direct pad/button result and refusal
+    cases. A full mission, physical board,
     saves/high score persistence and timing remain open.
 - **Chessmaster 2000 SD-card port:** `codegen/tools/port-cm2k.mjs` turns the
   owner-supplied program and games disks (version 1.3) into a `CM2K/` folder

@@ -294,6 +294,14 @@ validate_disk:
         cmp #$9C
         bne bad_disk
 
+        ldx #$FF
+        txs
+        jsr $FC58
+        jsr $FE89
+        jsr SETVID
+        jsr $FB2F
+        sei
+
         lda #$D0
         sta copy_rom_src+2
         sta copy_lc_dst+2
@@ -310,11 +318,13 @@ copy_rom_src:
         bit $C089
         bit $C089
         ldy #0
-copy_lc_dst:
+copy_lc_load:
         lda SCRATCH,y
+copy_lc_dst:
         sta $D000,y
         iny
-        bne copy_lc_dst
+        bne copy_lc_load
+copy_lc_next:
         inc copy_rom_src+2
         inc copy_lc_dst+2
         dex
@@ -322,13 +332,6 @@ copy_lc_dst:
 
         bit $C082
         bit $C082
-
-        ldx #$FF
-        txs
-        jsr $FC58
-        jsr $FE89
-        jsr SETVID
-        jsr $FB2F
 
         ldy #0
 copy_rwts:

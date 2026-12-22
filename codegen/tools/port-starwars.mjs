@@ -110,16 +110,12 @@ export function buildGlue(rom) {
   const pads = assemble(source("pads.s"));
   const symbols = { ...rwts.symbols, ...pads.symbols };
   const rwtsLength = rwts.symbols.RWTS_END - RWTS_ORG;
-  const padsLength = pads.symbols.PADS_END - PADS_ORG;
+  const padsLength = validatePadResident(pads);
   if (rwts.org !== RWTS_ORG || rwts.symbols.RWTS_ENTRY !== RWTS_ORG) {
     throw new Error("Star Wars RWTS org");
   }
-  if (pads.org !== PADS_ORG) throw new Error("Star Wars pad resident org");
   if (rwts.bytes.length !== rwtsLength || rwtsLength <= 0x100 || symbols.RWTS_END > 0xcd6c) {
     throw new Error(`Star Wars RWTS image length $${rwtsLength.toString(16)}`);
-  }
-  if (pads.bytes.length !== padsLength || padsLength <= 0 || symbols.PADS_END > 0xe000) {
-    throw new Error(`Star Wars pad image length $${padsLength.toString(16)} reaches $E000`);
   }
   const loader = assemble(
     `SDSUM = $${sdRoutineSum(rom).toString(16)}\n`
@@ -135,6 +131,16 @@ export function buildGlue(rom) {
     throw new Error(`Star Wars loader reaches $${loader.symbols.LOADER_END.toString(16)}`);
   }
   return { rwts, pads, loader, prg: loader.bytes, symbols };
+}
+
+export function validatePadResident(pads) {
+  const length = pads.symbols.PADS_END - PADS_ORG;
+  if (pads.org !== PADS_ORG) throw new Error("Star Wars pad resident org");
+  if (!Number.isInteger(length) || length <= 0 || length > 0x100
+      || pads.bytes.length !== length) {
+    throw new Error(`Star Wars pad resident must occupy one $DE00-$DEFF page (length $${length.toString(16)})`);
+  }
+  return length;
 }
 
 const patch = (track, sector, offset, before, after, why) => ({
@@ -231,18 +237,24 @@ export function validateOutputPaths(inputPath, outDir) {
   return directory;
 }
 
+export function writeFolder(inputPath, outDir, files) {
+  const directory = validateOutputPaths(inputPath, outDir);
+  fs.mkdirSync(path.dirname(directory), { recursive: true });
+  fs.mkdirSync(directory);
+  for (const [name, bytes] of Object.entries(files)) {
+    fs.writeFileSync(path.join(directory, name), bytes);
+  }
+  return directory;
+}
+
 function main() {
   const [diskPath, outDir] = process.argv.slice(2);
   if (!diskPath || !outDir) {
     console.error("usage: node codegen/tools/port-starwars.mjs <STARWARS.DSK> <output-dir>");
     process.exit(2);
   }
-  const directory = validateOutputPaths(diskPath, outDir);
   const { files } = buildFolder(fs.readFileSync(diskPath), readRom());
-  fs.mkdirSync(directory);
-  for (const [name, bytes] of Object.entries(files)) {
-    fs.writeFileSync(path.join(directory, name), bytes);
-  }
+  const directory = writeFolder(diskPath, outDir, files);
   console.log(`wrote ${directory}`);
   console.log(`disk SHA-256 matches ${DISK_SHA256}`);
   console.log(`on the machine: CD ${FOLDER}    then    BRUN ${PRG_NAME} 0800`);

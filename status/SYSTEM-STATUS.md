@@ -5,7 +5,7 @@
 > no status. Move historical detail to `status/CHANGELOG.md` and deep runbooks to
 > `docs/runbooks/`.
 
-_Last updated: 2026-12-04 — ebadger (via Copilot): Star Wars SD-card port is emulator-verified_
+_Last updated: 2026-12-22 — ebadger (via Copilot): Star Wars converter and LC/RWTS contracts are hardened_
 
 ---
 
@@ -333,8 +333,12 @@ secrets. Nothing to configure and nothing to commit. (The only "secret" is the s
   copies the upper 12 KB ROM into language-card bank 1 and puts the persistent
   direct-SNES resident at `$DE00`. Start maps that bank; no `$C070` NMI is
   used. The `$CC40` RWTS shim preserves the 512-byte SD sector's other half on
-  writes, computes all 35 tracks and restores the incoming LC mapping; it is
-  fed by a contiguous 140 KB card file. WASM verification reaches
+  writes, computes all 35 tracks, preserves `$B0-$B9`, reports invalid IOBs,
+  and restores the incoming ROM/LC mapping; it is fed by a contiguous 140 KB
+  card file. The loader creates that ROM copy after monitor `INIT`, and the
+  pad resident is build-limited to one `$DE00-$DEFF` page. WASM verification
+  covers both FAT cluster sizes, ROM/LC I/O, output safety and both controllers,
+  and reaches
   the hires title, welcome text and active pad-started gameplay (B/Left/Start
   observed). Start/setup reuses RAM2 and no later RWTS call occurred in the
   measured window; a full mission, board trial, later disk use, saves/high
