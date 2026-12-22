@@ -251,6 +251,54 @@ rom_rwts_done:
         lda $DD00
         sta $0293
 
+        lda #0
+        sta $B7F4
+        jsr call_rwts
+        php
+        sta $0299
+        pla
+        and #1
+        sta $029B
+        lda $B7F5
+        sta $029A
+
+        lda #3
+        sta $B7F4
+        jsr call_rwts
+        php
+        sta $029C
+        pla
+        and #1
+        sta $029E
+        lda $B7F5
+        sta $029D
+
+        lda #1
+        sta $B7F4
+        lda #35
+        sta $B7EC
+        jsr call_rwts
+        php
+        sta $029F
+        pla
+        and #1
+        sta $02A1
+        lda $B7F5
+        sta $02A0
+
+        lda #2
+        sta $B7EC
+        lda #16
+        sta $B7ED
+        jsr call_rwts
+        php
+        sta $02A2
+        pla
+        and #1
+        sta $02A4
+        lda $B7F5
+        sta $02A3
+
 lc_rwts_done:
         nop
 
@@ -471,6 +519,11 @@ for (const [label, options] of [
       .map((address) => rom[address]),
     `${label}: copied upper ROM samples and vectors into language-card RAM`,
   );
+  assert.deepEqual(
+    Array.from({ length: 12 }, (_, i) => vm.peek(0x0299 + i)),
+    [0, 0, 0, 0x40, 0x40, 1, 0x40, 0x40, 1, 0x40, 0x40, 1],
+    `${label}: LC seek succeeds and invalid command/track/sector set status and carry`,
+  );
   for (let i = 0; i < 1500 && vm.peek(0x82) !== 0xaa; i++) vm.run(50000);
   assert.equal(
     vm.peek(0x82),
@@ -590,6 +643,28 @@ await expectFailure(
       () => P.validateOutputPaths(path.join(directory, P.DSK_NAME), outRoot),
       /overwrite the input/,
     );
+    const directParent = path.join(root, "existing-parent");
+    fs.mkdirSync(directParent);
+    const mkdirSync = fs.mkdirSync;
+    let rejectedExistingParent = false;
+    fs.mkdirSync = (target, options) => {
+      if (path.resolve(target) === path.resolve(directParent) && options?.recursive) {
+        rejectedExistingParent = true;
+        const error = new Error("operation not permitted");
+        error.code = "EPERM";
+        throw error;
+      }
+      return mkdirSync(target, options);
+    };
+    try {
+      assert.equal(
+        P.writeFolder(input, directParent, { [P.PRG_NAME]: new Uint8Array([0x03]) }),
+        path.join(directParent, P.FOLDER),
+      );
+      assert.equal(rejectedExistingParent, false, "an existing output parent is not mkdir'd");
+    } finally {
+      fs.mkdirSync = mkdirSync;
+    }
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

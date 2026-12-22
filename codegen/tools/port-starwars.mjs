@@ -239,7 +239,8 @@ export function validateOutputPaths(inputPath, outDir) {
 
 export function writeFolder(inputPath, outDir, files) {
   const directory = validateOutputPaths(inputPath, outDir);
-  fs.mkdirSync(path.dirname(directory), { recursive: true });
+  const parent = path.dirname(directory);
+  if (!fs.existsSync(parent)) fs.mkdirSync(parent, { recursive: true });
   fs.mkdirSync(directory);
   for (const [name, bytes] of Object.entries(files)) {
     fs.writeFileSync(path.join(directory, name), bytes);
