@@ -749,6 +749,58 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
     the strobe) does not take that path. No ROM, VM, web bridge or hardware
     change. The game runs at the 3RIC clock.
   - **Acceptance and limits:** see [`docs/porting-logs/shamus.md`](../docs/porting-logs/shamus.md).
+- **Prince of Persia, stock 3RIC DOS:** `codegen/tools/port-prince.mjs` converts
+  the owner's 800 KiB IIc+ image to a local `PRINCE/` folder for a FAT32 card.
+  The `.2MG` is headerless, SHA-256
+  `88495ac330a8332ea013b8856de698d6020c55e3510f0168233fa86046d328d6`.
+  `CD PRINCE` then `BRUN POP0800.PRG 0800` must enter the game through the
+  stock ROM. Neither the original nor the card contents belong in the repository.
+  - **Machine:** this edition runs game code in IIe auxiliary RAM and calls
+    across banks for graphics and disk I/O. A 64 KiB adaptation must fit the
+    existing RAM and language card, including a visible hi-res page and live
+    keyboard NMI handling. No IIe switches, extra RAM, replacement ROM, host
+    game logic or debugger-assisted loading.
+  - **Packing:** the game's auxiliary bank becomes primary. Move its
+    `$3A00-$5FFF` logic and working tables up to `$6000-$85FF`, freeing the
+    second hi-res page. Keep the original game loop, levels, animation,
+    combat, speaker effects and drawing code. Use one screen and one list
+    of saved rectangles instead of alternating pages. Bank 2 holds game
+    code; bank 1 replaces the separate music bank with the renderer and a
+    level-specific sprite index. Reuse the Seven Cities keyboard resident
+    and bank signatures. Convert the double-hi-res title and closing card;
+    the chamber scenes share one backdrop, with the disk's own animated
+    actors. Keep the opening scene available on demand rather than running
+    the attract loop. The original speaker player borrows `$9C00-$ABFF`
+    from the graphics cache while a cue plays; it must not evict live game
+    state, and music and drawing must never replace each other's live data.
+  - **Card:** `PRINCE.DAT` is read-only, contiguous and addressed in 512-byte
+    sectors. The launcher checks a sum of `$E100-$FFFF` against the repository
+    ROM, uses `fat32_open_cd`/`finddirent`/`opendirent` to find each file,
+    and checks sizes, signatures and cluster chains before loading game code.
+    The level loader reads a 1 KiB index and 2,304 level bytes. A pair of
+    bytes per sprite selects an SD sector and even offset. Read misses use
+    `sd_readsector` (`$E1B9`) with ROM visible and bank 1 writes enabled.
+    Fifteen cache slots use `$3A00-$3FFF`, `$9800-$ABFF`, `$CC00-$CDFF`
+    and `$EC00-$EDFF` (this game only); seven are available during music.
+    The restore buffer is `$9000-$97FF`. The game retains its zero page
+    over ROM and drawing calls. `PRINCE.SAV` holds the 16-byte `$B6F0`
+    record at offset 16, initially empty. Saves verify the signature, write
+    just that sector (`$E21C`) and read it back. Only use trusted, matching
+    card contents; no writes to the source disk.
+  - **Input and timing:** poll both SNES pads over VIA1, with no paddle
+    trigger. Start plays or pauses, Select requests the clock, the D-pad
+    moves, and a face button holds the action. Keep the game's keyboard
+    directions with a brief hold; F acts once, A latches/releases action,
+    M stops movement. I at the title plays the intro, Ctrl-L continues a save,
+    Ctrl-G saves from level 3, and Q returns to DOS. The original clock
+    counts 725 frames per game minute: cap fast frames with the slot-4
+    VIA timer when present; never add a wait to a sector transfer.
+  - **Data flow:** validated disk tracks -> converter -> card loader, game
+    code and resources -> ROM DOS/SPI reads -> native 65C02 execution.
+    Keyboard/controller input drives the game simulation; drawing uses the
+    existing video layout and renderer. Prioritize interactive play over the
+    original attract sequence and presentation. Verify the generated files
+    from power-on through a controllable room, not just a title screen.
 - **Bouncing Ball (scottybe's community contribution):** the canonical source remains
   `web/programs/bouncing-ball.s`, loaded at `$0800` by the gallery, assembler, or
   `BRUN BOUNCE.PRG 0800`. Its 114-vertex, 128-face checkerboard sphere is transformed,
@@ -1098,6 +1150,7 @@ audio`; the program separately writes its editor and playhead into text video RA
 | Lemonade Stand PRG | Experimental / emulator-verified | `codegen/tools/port-lemonade.test.mjs` checks the retokenizer. With `LEMONADE_DSK`, the owner disk plays through the lo-res title, one player and the first day's sales (`GLASSES SOLD`). A full season, the thunderstorm and the physical board are open. The speaker is about 1.54x the Apple II pitch; the ROM `FMULT` bug is unpatched. See [`docs/porting-logs/lemonade-stand.md`](../docs/porting-logs/lemonade-stand.md). |
 | Defender PRG | Experimental / emulator-verified | `codegen/tools/port-defender.test.mjs` assembles the loader and checks the patch sites. With `DEFENDER_DSK`, the original disk draws the hires title, paces the attract poll, starts a wave on Return, climbs on A, and faces left and fires from the pad. A finished wave, the re-enabled paddle path and the physical board are open. Speaker clicks stay at the 3RIC clock. See [`docs/porting-logs/defender.md`](../docs/porting-logs/defender.md). |
 | Shamus SD-card port | Experimental / emulator-verified | `codegen/tools/port-shamus.test.mjs` drives the real loader on the ROM DOS with a synthetic card (game at `$0A00`, trampoline `JSR`, monitor page, vectors, zero page from bank 2, `$9600` from bank 1, and a wrong snapshot refused). With `SHAMUS_DISK`, the original disk resumes at `$8234`, reaches the difficulty menu and draws room 0. A cleared room, the paddles and the physical board are open; requires contiguous files and the current ROM's SD routines. The game runs at the 3RIC clock. See [`docs/porting-logs/shamus.md`](../docs/porting-logs/shamus.md). |
+| Prince of Persia SD-card port | Experimental / emulator-verified | `port-prince.test.mjs` with `PRINCE_DISK`: real DOS launch, audible theme, two visible frames matching the original, drop into room 2, keyboard and pad input, save/quit/relaunch, and a staged final level through the reunion and ending. Separate runs checked all 14 level starts, the opening animation and a native PS/2 + SNES run to room 2. Not a continuous playthrough or physical-board result. Single-page drawing and cache misses are visible; sound runs at the 3RIC clock. |
 | 6502 program library | Ongoing | `codegen/programs/`, `emulator/AICodeGen/` (games/demos). |
 | Bouncing Ball | Implemented / cycle-guarded | 5,376-byte standalone image; 419,704 mean / 438,580 worst cycles over 128 pixel-identical frames, an 11.47x mean speedup over PR #58 and 14% faster than the first optimized version. `codegen/tools/bouncing-ball.test.mjs` covers motion/page history, all signed-byte products, 4,096 independent angle pairs, 512 independent complete rasters, every restore alignment, extreme positions, memory boundaries, keyboard exit, and ROM WOZ boot. |
 | 3RIC Groovebox | Shipped | Six-voice, 16-step Mockingboard sequencer; gamepad/keyboard editing and timer-driven stereo sound. `codegen/tools/groovebox.test.mjs` covers real stereo PCM, all controls, fractional tempo, clean exit, and a dense-step/input deadline below 6,556 cycles. |
