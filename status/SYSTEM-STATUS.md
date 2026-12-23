@@ -80,6 +80,7 @@ pwsh codegen\tools\port-ultima1.native.ps1  # Ultima I pad glue: real PS/2 frame
 & $node codegen\tools\port-ultima2.test.mjs # Ultima II DOS 3.3 translator on ROM DOS (set U2_DISKS to also play the real disks)
 & $node codegen\tools\port-wizardry1.test.mjs # Wizardry I block driver on ROM DOS + SD, 3 cluster layouts (WIZ1_DISKS = real disks)
 pwsh codegen\tools\port-wizardry1.native.ps1  # Wizardry I resident through the native PS/2 harness (MSVC)
+& $node codegen\tools\port-risk.test.mjs      # Risk v1.4 on ROM DOS; set RISK_DSK for keyboard play, save and restore
 & $node codegen\tools\port-dirtbike.test.mjs  # Dirt Bike SD files, pads, Apple II speed on ROM DOS (DIRTBIKE_DSK = real disk)
 ```
 
@@ -298,6 +299,12 @@ secrets. Nothing to configure and nothing to commit. (The only "secret" is the s
   checks. WASM play reached the castle, a tavern roster write and the maze; no board
   trial yet. Game data stays local. See
   [`docs/porting-logs/wizardry-i.md`](../docs/porting-logs/wizardry-i.md).
+- **Risk v1.4 (SD-card port, experimental):**
+  `node codegen\tools\port-risk.mjs RISK.DSK <out>` builds a local `RISK\` folder.
+  Copy it to FAT32, then `CD RISK` and `BRUN RISK0800.PRG 0800`. Use the keyboard;
+  Ctrl-F opens file management, Ctrl-Q quits to DOS. Keep `SAVES.DAT` when updating
+  the card. The WASM emulator restored a saved turn after relaunch; physical board
+  untried. See the [Risk guide](../docs/porting-logs/risk.md).
 - **Dirt Bike (SD-card port, experimental; on the web page):** play it at
   <https://ebadger.github.io/3ric/?brun=DIRTBIKE/DIRTBIKE.PRG>. Since 2026-10-22 the
   emulators' micro-SD card (`emulator/Data/sd.zip`, web `data/sd.v2.sparse`) holds only
