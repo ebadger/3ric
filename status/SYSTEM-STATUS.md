@@ -81,6 +81,7 @@ pwsh codegen\tools\port-ultima1.native.ps1  # Ultima I pad glue: real PS/2 frame
 & $node codegen\tools\port-wizardry1.test.mjs # Wizardry I block driver on ROM DOS + SD, 3 cluster layouts (WIZ1_DISKS = real disks)
 pwsh codegen\tools\port-wizardry1.native.ps1  # Wizardry I resident through the native PS/2 harness (MSVC)
 & $node codegen\tools\port-dirtbike.test.mjs  # Dirt Bike SD files, pads, Apple II speed on ROM DOS (DIRTBIKE_DSK = real disk)
+& $node codegen\tools\port-risk.test.mjs  # Risk SD loader and save slots (RISK_DSK = play and restore v1.4)
 ```
 
 C++ CPU unit tests (`emulator/Badger6502VMTest`, MSTest): **Test → Run All Tests** in
@@ -324,6 +325,12 @@ secrets. Nothing to configure and nothing to commit. (The only "secret" is the s
   returns to the DOS. WASM play covered the title, the menu, a race, the saved setting
   and a staged record; no board trial yet. See
   [`docs/porting-logs/dirt-bike.md`](../docs/porting-logs/dirt-bike.md).
+- **Risk v1.4 (SD-card port, experimental):** `node codegen\tools\port-risk.mjs <RISK.DSK> <out>`
+  converts the owner disk into a new `RISK\` folder. Copy it to FAT32, then
+  `CD RISK` and `BRUN RISK0800.PRG 0800`. Press Space at the title, use arrows
+  and Return, and name a player `COMPUTER` for an AI opponent. `F` opens File
+  Management; keep `SAVES.BIN` for saves and settings. Keyboard only. Neither
+  the game nor its card files ship on Pages. See [the porting log](../docs/porting-logs/risk.md).
 - **Disk II spin-up gap:** after the motor stops, the emulated drive gives no data for
   one second after motor-on, so Apple Pascal disks report error 9 between slow
   accesses (recorded in `EMULATOR.md`; not changed).

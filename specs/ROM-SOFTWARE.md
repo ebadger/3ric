@@ -749,6 +749,34 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
     the strobe) does not take that path. No ROM, VM, web bridge or hardware
     change. The game runs at the 3RIC clock.
   - **Acceptance and limits:** see [`docs/porting-logs/shamus.md`](../docs/porting-logs/shamus.md).
+- **Risk v1.4 SD-card port:** `node codegen/tools/port-risk.mjs <RISK.DSK> <out>`
+  converts the owner-supplied 143,360-byte DOS-order ProDOS disk (SHA-256
+  `79bfa0ab748b1d6d58b18135de285436bb3f3be13a93ca4e16747d1f6039c52f`).
+  Copy the new `RISK/` folder to FAT32, `CD RISK`, then `BRUN RISK0800.PRG 0800`.
+  Neither the disk nor the generated files belong in the repository.
+  - **Boot and overlays:** run the disk's `Y` initializer and `RISK.SYSTEM`
+    title/dispatcher. Keep the `$B513` table decoder and redirect its transfer
+    at `$B53F`. The 32 entries at `$B780` describe runs from ProDOS blocks
+    8-211. `RISK.BIN` stores these in block order after one identification
+    sector. Use ROM DOS directory and FAT routines to map both files at
+    startup, checking the ROM, file sizes, signatures and chains. Reject
+    links outside the FAT or a save chain sharing a tail with the launcher
+    or game. Files may be fragmented. The filesystem and game contents are
+    otherwise trusted. `sd_readsector` reads whole 512-byte sectors into
+    the original module destinations.
+  - **Banking and input:** disable the BASIC overlay; the game installs its
+    map routines in language-card bank 2 at `$D000-$DFFF`. Keep the SD sector
+    tables above them and reuse the Clue `$CF00` keyboard/NMI resident.
+    Return to bank 2 after ROM calls. Use keyboard input, without Apple mouse
+    or paddle probes. No firmware, VM, web bridge or hardware change.
+  - **File management:** `Ctrl-F` (also `F` outside text entry, for browser
+    keyboards) uses a preallocated `SAVES.BIN` instead of
+    `/R/RISK.CONFIG` and `/R/SAVED`. Sector 0 holds the signature and 22-byte
+    configuration, sector 1 holds 32 counted names, and sectors 2-97 hold
+    three sectors per slot. Save and restore transfer `$0800-$0DFF`. Delete
+    removes the name. Option 6 confirms a return to DOS instead of formatting
+    a floppy. Only the mapped save file is writable. Keep the card mounted
+    during play. See [`docs/porting-logs/risk.md`](../docs/porting-logs/risk.md).
 - **Bouncing Ball (scottybe's community contribution):** the canonical source remains
   `web/programs/bouncing-ball.s`, loaded at `$0800` by the gallery, assembler, or
   `BRUN BOUNCE.PRG 0800`. Its 114-vertex, 128-face checkerboard sphere is transformed,
@@ -1016,6 +1044,12 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
 `badger6502.bin → mapped $D000–$FFFF + banks; reset → monitor → (Disk II C600G | DOS EC5CG |
 BRUN) → user program runs → COUT/screen/serial output`.
 
+For Risk:
+`BRUN -> ROM DOS lookup and FAT chains -> RISK.BIN overlays -> keyboard $C000/$C010
+-> game state and map -> text/hi-res display`. File Management maps names to
+`SAVES.BIN` slots; the ROM SPI sector routines persist the state and reload it
+for the game's own map redraw.
+
 For Matrix Rain:
 `gallery/sample source → assembler → $0800 program → $C000/$C010 pause/quit input +
 LFSR/column timers → glyph history and clipped hi-res cell writes → existing native/WASM
@@ -1098,6 +1132,7 @@ audio`; the program separately writes its editor and playhead into text video RA
 | Lemonade Stand PRG | Experimental / emulator-verified | `codegen/tools/port-lemonade.test.mjs` checks the retokenizer. With `LEMONADE_DSK`, the owner disk plays through the lo-res title, one player and the first day's sales (`GLASSES SOLD`). A full season, the thunderstorm and the physical board are open. The speaker is about 1.54x the Apple II pitch; the ROM `FMULT` bug is unpatched. See [`docs/porting-logs/lemonade-stand.md`](../docs/porting-logs/lemonade-stand.md). |
 | Defender PRG | Experimental / emulator-verified | `codegen/tools/port-defender.test.mjs` assembles the loader and checks the patch sites. With `DEFENDER_DSK`, the original disk draws the hires title, paces the attract poll, starts a wave on Return, climbs on A, and faces left and fires from the pad. A finished wave, the re-enabled paddle path and the physical board are open. Speaker clicks stay at the 3RIC clock. See [`docs/porting-logs/defender.md`](../docs/porting-logs/defender.md). |
 | Shamus SD-card port | Experimental / emulator-verified | `codegen/tools/port-shamus.test.mjs` drives the real loader on the ROM DOS with a synthetic card (game at `$0A00`, trampoline `JSR`, monitor page, vectors, zero page from bank 2, `$9600` from bank 1, and a wrong snapshot refused). With `SHAMUS_DISK`, the original disk resumes at `$8234`, reaches the difficulty menu and draws room 0. A cleared room, the paddles and the physical board are open; requires contiguous files and the current ROM's SD routines. The game runs at the 3RIC clock. See [`docs/porting-logs/shamus.md`](../docs/porting-logs/shamus.md). |
+| Risk v1.4 SD-card port | Experimental / emulator-verified | `codegen/tools/port-risk.test.mjs` boots through ROM DOS and exercises the overlays and saved-game sectors. The original disk reached a human turn, computer combat and a saved-board reload. Keyboard only, 3RIC clock; no physical board trial or complete campaign. See [`docs/porting-logs/risk.md`](../docs/porting-logs/risk.md). |
 | 6502 program library | Ongoing | `codegen/programs/`, `emulator/AICodeGen/` (games/demos). |
 | Bouncing Ball | Implemented / cycle-guarded | 5,376-byte standalone image; 419,704 mean / 438,580 worst cycles over 128 pixel-identical frames, an 11.47x mean speedup over PR #58 and 14% faster than the first optimized version. `codegen/tools/bouncing-ball.test.mjs` covers motion/page history, all signed-byte products, 4,096 independent angle pairs, 512 independent complete rasters, every restore alignment, extreme positions, memory boundaries, keyboard exit, and ROM WOZ boot. |
 | 3RIC Groovebox | Shipped | Six-voice, 16-step Mockingboard sequencer; gamepad/keyboard editing and timer-driven stereo sound. `codegen/tools/groovebox.test.mjs` covers real stereo PCM, all controls, fractional tempo, clean exit, and a dense-step/input deadline below 6,556 cycles. |
