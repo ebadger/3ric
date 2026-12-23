@@ -8,27 +8,28 @@
 
 ## The two reviewers
 
-| Agent | File | Vendor |
-|-------|------|--------|
-| **GPT Reviewer** (`gpt-reviewer`) | `.github/agents/gpt-reviewer.md` | a strong non-primary vendor |
-| **Gemini Reviewer** (`gemini-reviewer`) | `.github/agents/gemini-reviewer.md` | a strong third vendor |
+| Agent | File | Model at review time |
+|-------|------|----------------------|
+| **GPT Reviewer** (`gpt-reviewer`) | `.github/agents/gpt-reviewer.md` | Strongest available GPT |
+| **Gemini Reviewer** (`gemini-reviewer`) | `.github/agents/gemini-reviewer.md` | Strongest available Gemini |
 
-Both are **pinned** to their model via the `model:` frontmatter key and **structurally
-read-only** (`tools: ["read","search"]` — no `edit`, no shell). They return findings; they
-never touch code and never merge.
+Both are **structurally read-only** (`tools: ["read","search"]` — no `edit`, no shell).
+They return findings; they never touch code and never merge.
 
-**Guaranteeing the model pin.** The `model:` frontmatter is the documented way to bind an
-agent to a model, but to stay safe against any invocation path that ignores it, when the
-primary agent invokes a reviewer via the `task` tool it **MUST also pass the `model`
-parameter explicitly**. Belt and suspenders: never let a reviewer silently fall back to
-the primary model — that would destroy the model diversity this whole procedure buys.
+**Choose by family, not version.** Leave `model:` out of both profiles. For each
+review, choose the most capable model for code review currently available in each
+family, prioritizing reasoning over speed. Pass those choices explicitly to `task`:
+an unset profile otherwise inherits the default, which can put both reviews on the
+same model. Record the actual model IDs in the review record, not as future pins.
+If an entire family is unavailable, tell ebadger rather than silently switching families.
 
 ## The rule (mandatory)
 
 **Before publishing a PR that contains code, the primary agent MUST:**
 
 1. Finish a complete draft implementation (reviewers need a real diff, not a plan).
-2. Invoke **both** reviewers on the diff, **passing the `model` parameter explicitly**.
+2. Invoke **both** reviewers on the diff, passing the selected GPT and Gemini models
+   explicitly for this run.
    - The reviewers have **no shell**, so **paste the diff (and point them at the relevant
      spec + tests)** in the prompt.
    - Do **not** feed them your own justification — independence is the point.
@@ -122,8 +123,3 @@ panel proves its worth, a hard gate can come later.
 This is net-new process machinery, which the mission-clock rule tells us to resist. It is
 justified only if it catches real defects. **Review at 30–60 days:** if the panel has not
 caught a material issue the primary missed, **slim or delete it.**
-
-## Changing the models
-
-Edit the `model:` line in each agent file. Use the latest strong reviewer from each
-vendor. Keep the two reviewers on **different vendors** — that diversity is the entire value.

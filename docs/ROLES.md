@@ -30,10 +30,10 @@ Two **model-diverse** reviewers run **by rule** before any code PR is published.
 the lenses, they are a standing **gate input** on every code change, and exist purely to
 break the primary model's single-model blind spots.
 
-| Reviewer | Vendor | File |
-|----------|--------|------|
-| **GPT Reviewer** | (non-Claude) | `.github/agents/gpt-reviewer.md` |
-| **Gemini Reviewer** | (third vendor) | `.github/agents/gemini-reviewer.md` |
+| Reviewer | Model at review time | File |
+|----------|----------------------|------|
+| **GPT Reviewer** | Strongest available GPT | `.github/agents/gpt-reviewer.md` |
+| **Gemini Reviewer** | Strongest available Gemini | `.github/agents/gemini-reviewer.md` |
 
 They are **structurally read-only** (`tools: ["read","search"]`) and have no decision
 authority: they return ranked findings + a verdict, the primary agent triages, **ebadger
