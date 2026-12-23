@@ -1,30 +1,25 @@
-; Wizardry I for 3RIC - SD-card block driver for the Pascal BIOS.
+; Wizardry for 3RIC - SD-card block driver for the Pascal BIOS.
 ;
-; Lives in language-card high RAM at $E000 (Wizardry leaves the whole
-; language card empty) and is entered from the resident's disk_entry with
+; Lives in language-card high RAM at $E000 and is entered from disk_entry with
 ; RAM bank 1 read/write. It serves the Apple Pascal 1.1 BIOS DISKREAD and
-; DISKWRITE calls for unit 4 (slot 6, drive 1) from WIZ1.VOL, one Pascal
-; volume holding the boot disk's system files and the scenario disk.
+; DISKWRITE calls for unit 4 (slot 6, drive 1). SYSTEM.INTERP calls through
+; the register-to-stack adapter in bios64.s.
 ;
-; The loader resolved WIZ1.VOL's FAT32 cluster chain into cltab (one LBA
+; The loader resolved the volume's FAT32 cluster chain into cltab (one LBA
 ; per cluster, four bytes each, at CLTAB) and stored the card's cluster size
 ; in clshift/clmask. Pascal block n is file sector n:
 ; LBA = cltab[n >> clshift] + (n & clmask). Each block
 ; is moved by the ROM's sd_readsector/sd_writesector through the resident's
 ; rom_sd: whole blocks straight to or from the caller's buffer, a final
-; partial block through BLKBUF in bank 1.
+; partial block through BLKBUF ($D000 in bank 1 or $C800 for SYSTEM.INTERP).
 ;
 ; IORESULT: 0 ok, 8 block outside the volume, 9 not unit 4, 16 write-
-; protected. Writes are allowed only to blocks WR_FIRST..WR_END-1 (the
-; blocks that came from the scenario disk) and only in whole blocks; the
-; boot disk was write-protected, and WIZBOOT checks that its block-0 write
-; returns 16.
+; protected. A whole write must fit in one of the supplied half-open ranges.
+; IV and V also change, verify and restore one byte of the copy's block 0.
 ;
 ; Zero page: only the ROM routines' $B0-$B3 (LBA) and $B8/$B9 (buffer),
 ; saved and restored around each call.
 
-BLKBUF      = $D000             ; bank 1: one block for partial reads
-BIOS_OP     = $03AC             ; Pascal BIOS: 1 read, 2 write
 ROM_SDREAD  = $E1B9             ; ROM sd_readsector
 ROM_SDWRITE = $E21C             ; ROM sd_writesector
 
@@ -142,12 +137,7 @@ do_write:
         bne io_protect
         lsr cnt+1               ; cnt -> blocks
         bcs io_protect
-        lda blk                 ; WR_FIRST <= blk
-        cmp #<WR_FIRST
-        lda blk+1
-        sbc #>WR_FIRST
-        bcc io_protect
-        clc                     ; blk + blocks <= WR_END
+        clc                     ; check the entire request before the first write
         lda blk
         adc cnt+1
         sta tmp
@@ -155,11 +145,26 @@ do_write:
         adc #0
         sta tmp+1
         bcs io_protect          ; wrapped (a negative Pascal block number)
-        lda #<WR_END
+        ldx #writes_end-writes
+        beq io_protect
+wr_check:
+        lda blk                 ; first <= blk
+        cmp writes-4,x
+        lda blk+1
+        sbc writes-3,x
+        bcc wr_next
+        lda writes-2,x          ; blk + blocks <= end
         cmp tmp
-        lda #>WR_END
+        lda writes-1,x
         sbc tmp+1
-        bcc io_protect
+        bcs dw_loop
+wr_next:
+        dex
+        dex
+        dex
+        dex
+        bne wr_check
+        bra io_protect
 dw_loop:
         lda cnt+1
         beq io_ok
@@ -183,6 +188,7 @@ set_lba:
         lda blk+1
         sbc #>VOL_BLOCKS
         bcs sl_done
+sl_map:                         ; boot64 redirects this to its compact map
         lda blk                 ; cluster index = blk >> CLSHIFT
         sta tmp
         lda blk+1
@@ -260,4 +266,4 @@ buf:        .word 0
 tmp:        .word 0
 zsave:      .res 12
 
-; The loader writes the cluster table at CLTAB.
+; The tool appends writes: (first.w, end.w) per writable range.

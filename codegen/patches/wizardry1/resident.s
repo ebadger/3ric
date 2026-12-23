@@ -1,7 +1,7 @@
-; Wizardry I for 3RIC - resident glue in RAM2 ($CF00-$CFFF).
+; Wizardry for 3RIC - resident glue in RAM2 ($CF00-$CFFF).
 ;
-; Wizardry deliberately maps the (empty) language-card RAM while it plays,
-; so a RESET or BRK on an Apple II finds zero vectors. On 3RIC every PS/2
+; I-III deliberately map the empty language card; IV and V run the Pascal
+; interpreter there. On 3RIC every PS/2
 ; clock edge, $C010 keyboard strobe and $C070 paddle trigger is an NMI from
 ; VIA1, so the CPU would fetch the NMI vector from that RAM. The loader
 ; fills the language card's $FFFA/$FFFE with this page's entry points.
@@ -14,11 +14,11 @@
 ; DATA after the keyboard had moved on. The stop bit, ACIA, paddles and
 ; timers go to the ROM handler through a fake RTI frame; the language-card
 ; bank to restore comes from the signature byte at $DFFF (bank 1 holds
-; BANKSIG_VALUE). The game only reads RAM in either bank with writes
-; enabled, so $C083/$C08B read twice restores its state.
+; BANKSIG_VALUE: $A5 for I-III, the font's final $00 for IV/V). Restore
+; the selected bank with writes enabled using two $C083/$C08B reads.
 ;
 ; disk_entry replaces the body of the Pascal BIOS DISKREAD/DISKWRITE
-; ($AF31 in RTSTRP.APPLE, after LDY #op / STY $03AC). It records how
+; ($AF31 in RTSTRP.APPLE, or via bios64.s for SYSTEM.INTERP). It records how
 ; $D000-$FFFF is mapped (ROM before WIZARDRY.CODE starts, RAM bank 1 or 2
 ; afterwards), runs the SD shim in language-card RAM, restores the mapping,
 ; drops the BIOS parameters and returns X = IORESULT like the original.
@@ -155,7 +155,7 @@ rm_bank1:
         rts
 
 ; Pascal BIOS disk entry. Stack: return address, block, byte count,
-; buffer, drive, flags (two bytes each); $03AC = 1 read, 2 write.
+; buffer, drive, flags (two bytes each); BIOS_OP = 1 read, 2 write.
 disk_entry:
         lda $FFFA               ; the ROM's vector or the loader's RAM vector?
         cmp #<nmi_entry
