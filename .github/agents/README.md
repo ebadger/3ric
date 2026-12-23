@@ -13,8 +13,8 @@ for the review-panel procedure.
 |------|---------|
 | `template-agent.md` | Minimal agent skeleton + the reusable **anti-sycophancy core**. Start here for any new agent. |
 | `template-lens-agent.md` | Richer "C-suite lens" skeleton (Identity → Expertise → Decision Authority → Anti-Patterns). Use for a standing specialist advisor. |
-| `gpt-reviewer.md` | Independent code reviewer, pinned to a strong **non-Claude** model. Ready to use. |
-| `gemini-reviewer.md` | Independent code reviewer, pinned to a strong **third-vendor** model. Ready to use. |
+| `gpt-reviewer.md` | Independent reviewer using the strongest available **GPT** model. |
+| `gemini-reviewer.md` | Independent reviewer using the strongest available **Gemini** model. |
 
 ## The two valuable, reusable ideas
 
@@ -29,9 +29,9 @@ keep it on any agent whose job is judgment.
 A single model family has consistent blind spots. The two reviewers run on **different
 vendors** and are **structurally read-only** (`tools: ["read","search"]` — no edit, no
 shell). Before a code PR ships, both review the diff; the primary agent triages every
-finding (fix or cite a reason); ebadger merges. The diversity is the entire value — keep
-the two reviewers on different vendors, and update the `model:` pins to the current best
-models as they change.
+finding (fix or cite a reason); ebadger merges. The caller selects the best enabled
+model in each family [at review time](../../docs/CODE-REVIEW-PANEL.md#choose-the-model-at-review-time).
+Don't put version IDs in the profiles or rely on an inherited default.
 
 ## Adding a new agent
 
@@ -44,7 +44,6 @@ models as they change.
 
 ## Customize for your project
 
-- Update reviewer `model:` pins to the current strongest model from each vendor.
 - Build out your own lenses (e.g. Architecture, DevOps, Product, Domain-Expert,
   Process & Learning) from `template-lens-agent.md` as the project needs them — but heed
   the **mission-clock rule** in `docs/ROLES.md`: don't add org machinery faster than the
