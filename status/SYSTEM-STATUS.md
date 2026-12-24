@@ -81,6 +81,7 @@ pwsh codegen\tools\port-ultima1.native.ps1  # Ultima I pad glue: real PS/2 frame
 & $node codegen\tools\port-wizardry1.test.mjs # Wizardry I block driver on ROM DOS + SD, 3 cluster layouts (WIZ1_DISKS = real disks)
 pwsh codegen\tools\port-wizardry1.native.ps1  # Wizardry I resident through the native PS/2 harness (MSVC)
 & $node codegen\tools\port-dirtbike.test.mjs  # Dirt Bike SD files, pads, Apple II speed on ROM DOS (DIRTBIKE_DSK = real disk)
+& $node codegen\tools\port-accounting.test.mjs # Accounting SD adapter (ACCT_DISKS = folder of four extracted .dsk files)
 ```
 
 C++ CPU unit tests (`emulator/Badger6502VMTest`, MSTest): **Test → Run All Tests** in
@@ -203,6 +204,20 @@ secrets. Nothing to configure and nothing to commit. (The only "secret" is the s
 - **Disk gap:** DOS 3.3 / Quick-DOS and games that chain through an Applesoft auto-run
   greeting don't run — this clone's `$E000` BASIC is generic Microsoft BASIC, not Applesoft.
   Self-booting machine-code disks work.
+- **Teach Yourself Essentials of Accounting (SD-card port, experimental):**
+  Unzip the four *Principles of Acctg* `.dsk` files into their own directory.
+  `node codegen\tools\port-accounting.mjs <disk-directory> <output-directory>`
+  writes a new `ACCT\` folder. Copy the whole folder to a FAT32 card. At the
+  DOS prompt enter `CD ACCT`, then `BRUN ACCT0800.PRG 0800`. Keep the disks
+  and output local; they are not on the public emulator card.
+  Press Return at the credits, choose Y/N for sound, and wait for the SD read.
+  Up/Down scroll the wrapped text. Tab cycles left half, right half, wrapped
+  view for wide tables. Type answers and press Return; Esc skips an answer.
+  At the navigation prompt Return/Space advances, B goes back, R repeats,
+  and M opens the menu. Choose a part and screen (0 starts a part), or type
+  `QUIT` at the menu to return to DOS. Note the part/screen to resume manually.
+  All ten parts were navigated on the WASM emulator, not on a physical board.
+  Exercises referring to a printed booklet still require that booklet.
 - **Archon compatibility candidate:** the owner-supplied disk needs a game-specific
   bank-safe input adapter; its menu/board otherwise hide the ROM NMI handler.
   `codegen\tools\patch-archon.mjs` creates a separate local WOZ without changing the
