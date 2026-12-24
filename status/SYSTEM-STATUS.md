@@ -73,6 +73,8 @@ $node = "C:\Users\ebadger\emsdk\node\22.16.0_64bit\bin\node.exe"
 & $node codegen\tools\port-ultima5.test.mjs # Ultima V shim, pads and music (set U5_DISKS to also boot the real disks)
 & $node codegen\tools\port-ultima3.test.mjs # Ultima III RWTS shim on ROM DOS (set U3_DISKS to also play the real disks)
 
+& $node codegen\tools\patch-fs2.test.mjs   # FS2 adapter bounds/guards (add --dsk <FS2.dsk> for the real-disk flight checks)
+pwsh codegen\tools\patch-fs2.native.ps1    # FS2 resident: real PS/2 frames during bank swaps (MSVC)
 pwsh codegen\tools\port-ultima5.native.ps1  # Ultima V resident: real PS/2 frames with language-card RAM mapped (MSVC)
 & $node codegen\tools\port-sevencities.test.mjs # Seven Cities SD port on ROM DOS/SD (SEVENCITIES_DISKS boots the real disks)
 & $node codegen\tools\port-ultima1.test.mjs # Ultima I ProDOS stand-in + SNES pads on ROM DOS (set U1_DISK to also play the real disk)
@@ -237,6 +239,14 @@ secrets. Nothing to configure and nothing to commit. (The only "secret" is the s
 
 
   See [`docs/porting-logs/ultima-v.md`](../docs/porting-logs/ultima-v.md).
+- **Flight Simulator II (disk adapter, experimental):**
+  `node codegen\tools\patch-fs2.mjs FlightSimulator2.dsk fs2-3ric.woz` turns the owner's
+  exact `.dsk` into a bootable WOZ (`MON`, `C600G`; `A` then `B` at the menus). Its
+  language-card NMI vector now reaches a `$CF00` forwarder instead of the game's restart
+  code, which every `$C010` key strobe used to hit. Keyboard controls, the editor's
+  SNES-pad joystick option and the bank-1 course plotter pass in WASM; real PS/2 frames
+  pass natively (`patch-fs2.native.ps1`). Game data stays local; no board trial yet.
+  See [`docs/porting-logs/flight-simulator-ii.md`](../docs/porting-logs/flight-simulator-ii.md).
 - **Seven Cities of Gold (SD-card port, experimental):**
   `node codegen\tools\port-sevencities.mjs <program.dsk> <map.dsk> <out>` builds a
   `7CITIES\` folder; copy it to the card, then `CD 7CITIES` and

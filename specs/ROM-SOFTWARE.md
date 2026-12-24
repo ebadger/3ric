@@ -190,6 +190,36 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
     ROM, VM, web bridge or hardware change is part of the port.
 
   - **Acceptance and limits:** see [`docs/porting-logs/ultima-v.md`](../docs/porting-logs/ultima-v.md).
+- **Flight Simulator II disk adapter:** `codegen/tools/patch-fs2.mjs` turns the
+  owner-supplied 143,360-byte DOS-order `.dsk` (SHA-256
+  `533c25dd24ed0cdb3e29a83ec42df126583771f4dbfc1aed83848bdab67768d2`) into a separate
+  bootable WOZ2 for the unchanged repository ROM (SHA-256 above). Game bytes stay local.
+  - **Failure:** after the title the game keeps language-card RAM read/write mapped and
+    points the RAM NMI/RESET/IRQ vectors at its restart code `$A7E2`. The first `$C010`
+    strobe clear (a VIA1 CB1 NMI on 3RIC) restarted the loader forever.
+  - **Boot:** boot0 loads one more page (T0 logical sector 14, zero-filled originally)
+    to `$2000` and a hook in its zero slack copies the resident (leaving `$CFFF`) to
+    `$CF00` before `JMP $1D00`.
+    `boot_init` refuses a ROM whose `$FFFA` vector or NMI proxy `$F1BB-$F1C5` differs
+    (`FS2: ROM MISMATCH`, then `BRK`), zeroes `$CAFE` and turns the BASIC overlay off.
+  - **Banking and interrupts:** the game's LC enable (`$AC9A`) clears the bank flag
+    `$0E43`, writes the RAM
+    NMI vector with ROM reads/bank-2 writes, then selects bank 2 read/write; its vector
+    setup (`$AD17`) keeps that NMI vector and its own RESET/IRQ vectors. The resident
+    (`$CF00-$CFFB`) shares the Ultima V fast path (PS/2 start/data/parity edges and the
+    CB1 strobe without bank work). Other sources enter the ROM handler through a fake
+    RTI frame and return to bank 1 or 2 read/write chosen by the game's flag `$0E43`,
+    which its only bank helpers (`$F8B0/$F8BC`) set before their two selecting reads.
+    An NMI between flag and selection therefore restores the bank the game is selecting.
+    The game only maps the language card read/write; `$CF00-$CFFF` is reserved for
+    this profile, not a general free-RAM declaration.
+  - **Input:** original keyboard controls (→/← throttle via Apple arrow codes
+    `$15/$08`); the game's own editor `JOYSTICK` option uses SNES pad 1 through the
+    ROM's `$C070` paddle emulation (D-pad = low/centre/high, B = button 0 calibrates).
+  - **Delivery:** 7 byte-verified sites (275 bytes) in the DSK, then the existing
+    `wozgen.mjs` DSK→WOZ conversion. No ROM, VM, web bridge, platform-ref or hardware
+    change. Acceptance and limits:
+    [`docs/porting-logs/flight-simulator-ii.md`](../docs/porting-logs/flight-simulator-ii.md).
 - **Seven Cities of Gold SD-card port:** `codegen/tools/port-sevencities.mjs` turns the
   owner-supplied program and map disk images into a `7CITIES/` folder (`CD 7CITIES`,
   `BRUN 7CITIES.PRG 0800`): loader, `GAME.BIN` (the decrypted, patched `$0800-$BFFF`
@@ -1109,6 +1139,7 @@ audio`; the program separately writes its editor and playhead into text video RA
 | The Halley Project | Revised disk candidate / emulator-verified | Five guarded edits remove unsupported `$C019` waits and restore full hyperspace input. Native PS/2/SNES and repeated WASM hyperspace/exit checks pass; the revised disk still needs physical confirmation, and white horizontal bands remain an open hardware report. |
 | Archon disk-only compatibility adapter | Experimental / emulator-verified | Exact-image patcher; actual disk boot, options, keyboard and two-pad board/combat input, runtime mismatch guards, and native PS/2/LED/register/bank checks. Physical board and full-playthrough approval remain open; see the porting log. |
 | Ultima V SD-card port | Experimental / emulator-verified | `codegen/tools/port-ultima5.test.mjs` drives the real loader/resident/shim on the ROM DOS with synthetic volumes (and boots the original disks to the title with `U5_DISKS`); `port-ultima5.native.ps1` decodes real PS/2 frames at 94-160-cycle periods with language-card RAM mapped, including Caps Lock LED exchanges and a `$C010` strobe on a stop-bit edge. The suite also plays a synthetic two-region song end to end (on-demand `SONG01` load, timer-IRQ ticks in bank 2, pause/load/resume, reload after a block read), tests the song packer (phrase subroutines, two-region layout, replay check) and the stale-folder check, and checks the 46 music-site patches; a session-only py65 harness matched the player to the reverse-engineered driver per tick for all 15 songs. Manual WASM play covered creation, save, overworld, combat, towne entry, pad-only menu/walking/Ztats, and music (title theme at the title, huts song on *Journey Onward*, on-demand song switches). Board: running after the PS/2 fix; pads and music not yet tried on the board. Dialogue, dungeons and endgame are open; block reads cost ~1.7 M cycles. |
+| Flight Simulator II disk adapter | Experimental / emulator-verified | `patch-fs2.test.mjs --dsk` cold-boots the generated WOZ: title, flight mode, keyboard handlers, throttle, takeoff, editor, SNES-pad joystick, course plotter in bank 1, ROM-mismatch rejection, and reproduces the unpatched restart loop; `patch-fs2.native.ps1` checks real PS/2 frames/LEDs with continuous bank swaps. Physical board, scenery disks and full feature coverage remain open; see the porting log. |
 | Seven Cities of Gold SD-card port | Experimental / emulator-verified | `codegen/tools/port-sevencities.test.mjs` runs the real loader, resident and both shim copies on the ROM DOS/SD emulation with synthetic disks at 512-byte and 4 KB clusters, plus missing/fragmented/ROM refusals (`SEVENCITIES_DISKS` adds an original-disk boot to the title); `port-ultima5.native.ps1 -Resident codegen\patches\sevencities\resident.s` passes the native PS/2 checks. Scripted WASM play: menus, sailing, landing, natives; World Maker created a world that then played. A save at the Pub, resume, and the physical board are open; requires contiguous files and the current ROM's SD routines. |
 | Ultima I SD-card port | Experimental / emulator-verified | `codegen/tools/port-ultima1.test.mjs` drives the real loader and ProDOS stand-in through the ROM DOS with synthetic files (file info, open/read with marks and EOF, write/read-back, every error path, registers, zero page, NMI) and the SNES pad glue (all 12 buttons, both controllers, one key per press with overlapping buttons, D-pad repeat gated on the game's buffer, keyboard priority including a key decoded mid-scan); `codegen/tools/port-ultima1.native.ps1` clocks real PS/2 frames (94/120/160-cycle bits, Caps Lock LED exchange) while the glue scans, with hundreds of keyboard NMIs landing inside scans, and fails the earlier `PTRIG` version; with `U1_DISK` it plays the original disk through intro, character creation and save, continue, quick-save and Lord British's castle (entered with the pad's B) and checks the stand-in and pad glue stayed intact. Manual WASM play also covered a town, overworld combat and the Dungeon of Doubt (entered and walked with the pad). Space flight, the time machine and the endgame are unverified; the owner's first SD-card run loaded the game and went through character creation (saving, play and the pads not yet confirmed outside the emulator); ROM DOS command failures are not detected (card contents trusted); loads cost ~0.45 s/KB. |
 | Ultima II SD-card port | Experimental / emulator-verified | `codegen/tools/port-ultima2.test.mjs` drives the real loader and DOS 3.3 translator on the ROM DOS with synthetic disks (BLOAD/BRUN/BSAVE, folder switches, exact lengths, register preservation, fail-loud errors); with `U2_DISKS` it plays the original disks through title, character creation and save, the overworld and both patched space disk swaps, plus a D-pad move; SNES pads are covered on the emulated pads with the resident clocking VIA1 port B directly (12-button map on both pads, D-pad repeat after 10 ticks then every 4, pending keys kept, A/X/Y/flags preserved, 30 Hz at 2.1% CPU with no scan or paddle-timer NMIs, IRQs masked during ROM DOS commands, timer off at every error stop). Manual WASM play also covered movement, Z-stats, quit-save, dungeon entry, reloading a saved character and the demo slideshow. No physical-board trial yet; towns/dialogue, combat depth, space flight and the endgame were not played through; the game runs ~1.54x faster than on a 1.02 MHz Apple II. Known issue (shipped by owner decision): `OWRITE` gets the file length, so 4 KB map saves write one extra SD sector; saves need 512-byte clusters. |
