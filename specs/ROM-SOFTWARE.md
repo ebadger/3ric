@@ -749,6 +749,31 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
     the strobe) does not take that path. No ROM, VM, web bridge or hardware
     change. The game runs at the 3RIC clock.
   - **Acceptance and limits:** see [`docs/porting-logs/shamus.md`](../docs/porting-logs/shamus.md).
+- **Math Blaster Plus 3.7 (native DOS adaptation):** `codegen/tools/port-mathblaster.mjs`
+  reads the owner's Disk Copy image (SHA-256
+  `8599f0c35de1a98fab9bac4fe147a5a61b44e6243150662ab8d9653a72d83b38`,
+  800 KiB ProDOS volume `/MATH.0`) and writes a new, local `MATH0800.PRG`.
+  Copy it to FAT32 and `BRUN MATH0800.PRG 0800`. No other files, writes to the
+  card, changes to the shipped card, firmware, VM, browser or board are required.
+  - **Scope:** the Apple IIe loader runs Forth in auxiliary RAM alongside a
+    main-memory double-hi-res toolkit. Neither facility exists on 3RIC. Replace
+    this runtime, not the machine. Use all 36 `DATA` sets (six subjects by six
+    stages), their two answer fields, prompts and original art. Fix the two
+    inconsistent prompts in `REV.1` and the zero divisor in `REV.3` locally.
+    No Forth binary compatibility, mouse, editor, printing or student records.
+  - **Play:** keyboard `$C000/$C010` selects subject, stage and activity:
+    Countdown studies solved cards, Ignition asks for results, Lift-off for
+    missing values, Orbit mixes both, and the Blasternaut game uses left/right
+    and Space to jump to a rocket. Grade first attempts, allow a retry, reveal
+    missed answers and offer a missed-only round. Scores are session-only.
+    Render through page-one hi-res and mixed text; sound uses `$C030`.
+    Escape backs out to the menu, then DOS.
+  - **Data:** each 721-byte sheet has a count, 40 slots of 16 symbols and
+    two 40-entry prompt tables. The converter splits the high-bit answer marks
+    at `=` and preserves spaces inside mixed numbers. `REV.1` #21-22 ask for
+    the missing subtrahend; `REV.3` #19 becomes `0 / 3 = 0` with a missing
+    dividend. `ADD.6` has only three results, so the rocket game borrows a
+    fourth distractor from `ADD.5` without adding a graded problem.
 - **Bouncing Ball (scottybe's community contribution):** the canonical source remains
   `web/programs/bouncing-ball.s`, loaded at `$0800` by the gallery, assembler, or
   `BRUN BOUNCE.PRG 0800`. Its 114-vertex, 128-face checkerboard sphere is transformed,
@@ -1022,6 +1047,13 @@ LFSR/column timers → glyph history and clipped hi-res cell writes → existing
 artifact-color renderer → display`; quitting selects text mode and executes ROM `HOME`
 then `BRK`.
 
+For Math Blaster Plus:
+`local Disk Copy image -> ProDOS DATA, TK.DATA, MBPTEXT, pictures and sprites
+-> converter + game.s -> FAT32 MATH0800.PRG -> ROM BRUN at $0800 -> keyboard
+-> in-RAM deck, answers and scores -> $2000 hi-res + $0400 mixed text and $C030
+-> existing display and audio`. The title occupies the initial screen; the
+worksheet and graphic resources fit from `$4000` to below BASIC ROM at `$9000`.
+
 For Bouncing Ball:
 `gallery source / raw PRG / bootable WOZ -> $0800 program -> gravity + rotation ->
 cached room restore + live vertex transforms, face visibility, polygon fills, and mesh ->
@@ -1098,6 +1130,7 @@ audio`; the program separately writes its editor and playhead into text video RA
 | Lemonade Stand PRG | Experimental / emulator-verified | `codegen/tools/port-lemonade.test.mjs` checks the retokenizer. With `LEMONADE_DSK`, the owner disk plays through the lo-res title, one player and the first day's sales (`GLASSES SOLD`). A full season, the thunderstorm and the physical board are open. The speaker is about 1.54x the Apple II pitch; the ROM `FMULT` bug is unpatched. See [`docs/porting-logs/lemonade-stand.md`](../docs/porting-logs/lemonade-stand.md). |
 | Defender PRG | Experimental / emulator-verified | `codegen/tools/port-defender.test.mjs` assembles the loader and checks the patch sites. With `DEFENDER_DSK`, the original disk draws the hires title, paces the attract poll, starts a wave on Return, climbs on A, and faces left and fires from the pad. A finished wave, the re-enabled paddle path and the physical board are open. Speaker clicks stay at the 3RIC clock. See [`docs/porting-logs/defender.md`](../docs/porting-logs/defender.md). |
 | Shamus SD-card port | Experimental / emulator-verified | `codegen/tools/port-shamus.test.mjs` drives the real loader on the ROM DOS with a synthetic card (game at `$0A00`, trampoline `JSR`, monitor page, vectors, zero page from bank 2, `$9600` from bank 1, and a wrong snapshot refused). With `SHAMUS_DISK`, the original disk resumes at `$8234`, reaches the difficulty menu and draws room 0. A cleared room, the paddles and the physical board are open; requires contiguous files and the current ROM's SD routines. The game runs at the 3RIC clock. See [`docs/porting-logs/shamus.md`](../docs/porting-logs/shamus.md). |
+| Math Blaster Plus 3.7 | Native adaptation / emulator-verified | `codegen/tools/port-mathblaster.test.mjs` runs `BRUN MATH0800.PRG 0800` on the ROM DOS. Covers five activities, editing, retries, missed-only replay, perfect scores and visible DOS exit. Physical hardware untested. |
 | 6502 program library | Ongoing | `codegen/programs/`, `emulator/AICodeGen/` (games/demos). |
 | Bouncing Ball | Implemented / cycle-guarded | 5,376-byte standalone image; 419,704 mean / 438,580 worst cycles over 128 pixel-identical frames, an 11.47x mean speedup over PR #58 and 14% faster than the first optimized version. `codegen/tools/bouncing-ball.test.mjs` covers motion/page history, all signed-byte products, 4,096 independent angle pairs, 512 independent complete rasters, every restore alignment, extreme positions, memory boundaries, keyboard exit, and ROM WOZ boot. |
 | 3RIC Groovebox | Shipped | Six-voice, 16-step Mockingboard sequencer; gamepad/keyboard editing and timer-driven stereo sound. `codegen/tools/groovebox.test.mjs` covers real stereo PCM, all controls, fractional tempo, clean exit, and a dense-step/input deadline below 6,556 cycles. |

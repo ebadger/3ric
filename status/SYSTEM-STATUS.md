@@ -81,6 +81,7 @@ pwsh codegen\tools\port-ultima1.native.ps1  # Ultima I pad glue: real PS/2 frame
 & $node codegen\tools\port-wizardry1.test.mjs # Wizardry I block driver on ROM DOS + SD, 3 cluster layouts (WIZ1_DISKS = real disks)
 pwsh codegen\tools\port-wizardry1.native.ps1  # Wizardry I resident through the native PS/2 harness (MSVC)
 & $node codegen\tools\port-dirtbike.test.mjs  # Dirt Bike SD files, pads, Apple II speed on ROM DOS (DIRTBIKE_DSK = real disk)
+& $node codegen\tools\port-mathblaster.test.mjs # Math Blaster Plus ROM BRUN (MATHBLASTER_DISK = original Disk Copy image)
 ```
 
 C++ CPU unit tests (`emulator/Badger6502VMTest`, MSTest): **Test → Run All Tests** in
@@ -115,6 +116,21 @@ secrets. Nothing to configure and nothing to commit. (The only "secret" is the s
 
 ## Current state / known gaps
 
+- **Math Blaster Plus 3.7 (native DOS adaptation):** run
+  `node codegen\tools\port-mathblaster.mjs <MATH.BLASTER.PLUS.DSK> <out>`
+  with the owner's Disk Copy image and a fresh output directory. Only the new
+  `MATH0800.PRG` goes on the FAT32 card. At `>` type `BRUN MATH0800.PRG 0800`.
+  Keep both files local. The title advances automatically or on a key.
+  Use A/D or left/right for subject, W/S or up/down for stage, M for sound.
+  Press 1 to study solved cards, 2 to enter results, 3 for missing terms,
+  4 for the underlined row of a mixed set, or 5 to move left/right and jump
+  with Space to the rocket over the right answer. Return repeats the selected
+  activity. Type fractions as `1/2` or `1 1/2`, decimals as `.25` or `0.25`;
+  a final `%` is optional. Backspace edits, Return submits, Space continues.
+  First attempts count; press R after a round to repeat misses. Esc returns
+  to the menu, then DOS. All 905 problems run in the WASM emulator. No board
+  trial yet. This replaces the IIe auxiliary-RAM Forth runtime and double-hi-res
+  toolkit; no editor, printing or saved student records.
 - **Model challenges:** `challenges.html` introduces the series; `challenges/tts/` and
   `challenges/tts/v1/` publish the complete original-TTS brief, baseline SHA and PR
   submission guide. No engines, speech-quality results, hardware tests or ballot exist
