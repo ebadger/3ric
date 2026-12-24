@@ -87,6 +87,9 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
     VM, web bridge, platform reference or hardware map changes are required.
     EXIT restores the BASIC overlay, its NMI nesting state, and the DOS output hook
     from a trampoline below `$9000` before entering ROM DOS.
+    Startup validates both disk files before changing the BASIC mapping. Installation
+    clears the NMI nesting flag before disabling BASIC, so an intervening ROM NMI
+    leaves RAM selected; loader refusals retain the original BASIC mapping/state.
   - **Delivery/acceptance:** only converter, original adapter code, original example and
     tests are repository assets; the supplied software and generated workspace stay local.
     Verify editor-created source, save/reload, compiler success/errors, calculated output,

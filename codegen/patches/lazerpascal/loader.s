@@ -64,8 +64,6 @@ check_sum:
         tax
         cpx #FP_LENGTH
         bne check_rom
-        bit $C007
-        stz $CAFE
         stz file_index
         bra find_file
 bad_rom:
@@ -273,6 +271,8 @@ chain_error:
         jmp bad_chain
 
 install:
+        stz $CAFE
+        bit $C007
         lda #<ANIX_SRC
         sta copy_from+1
         lda #>ANIX_SRC

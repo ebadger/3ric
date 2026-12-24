@@ -246,9 +246,16 @@ for (const opts of [{}, { sectorsPerCluster: 8, totalSectors: 600000, reservedBi
 async function refusal(label, mutateFiles, options, pattern, mutateVM, mutateCard) {
   const files = synthetic();
   mutateFiles(files);
-  const s = await launch(files, options, mutateVM, mutateCard);
+  let nesting, basic;
+  const s = await launch(files, options, vm => {
+    if (mutateVM) mutateVM(vm);
+    nesting = vm.peek(0xcafe);
+    basic = vm.romVisible(0xb234);
+  }, mutateCard);
   assert.match(screen(s), pattern, label + ": " + screen(s));
   assert.notEqual(s.vm.peek(0x89), 0xa5, label + " must not start ANIX");
+  assert.equal(s.vm.peek(0xcafe), nesting, label + " must preserve BASIC's NMI nesting state");
+  assert.equal(s.vm.romVisible(0xb234), basic, label + " must preserve the BASIC ROM mapping");
   console.log("PASS loader refusal: " + label);
 }
 await refusal("missing work disk", f => delete f["WORK.DSK"], {}, /MISSING OR NOT 140 KB/);
@@ -257,6 +264,10 @@ await refusal("wrong file size", f => f["WORK.DSK"] = f["WORK.DSK"].slice(0, -1)
 await refusal("fragmented work disk", () => {}, { fragment: ["WORK.DSK"] }, /INVALID\/FRAGMENTED/);
 await refusal("fragmented reference disk", () => {}, { fragment: ["REF.DSK"] }, /INVALID\/FRAGMENTED/);
 await refusal("mismatched ROM", () => {}, {}, /MATCHING 3RIC ROM/, vm => vm.poke(0xe20a, vm.peek(0xe20a) ^ 1));
+await refusal("missing work disk with BASIC on", f => delete f["WORK.DSK"], {}, /MISSING OR NOT 140 KB/, vm => {
+  vm.poke(0xcafe, 1);
+  vm.readBus(0xc006);
+});
 
 function cardDirectory(card) {
   const view = new DataView(card.buffer, card.byteOffset, card.byteLength);
@@ -291,6 +302,37 @@ for (const low of [0xf0, 0xf7, 0xf8, 0xff]) {
     }
     assert.fail("fixture WORK.DSK entry");
   });
+}
+
+{
+  const install = glue.loader.symbols.INSTALL;
+  const resume = install + 3;
+  const s = await launch(synthetic(), {}, vm => {
+    vm.poke(0xcafe, 1);
+    vm.readBus(0xc006);
+    vm.addBreakpoint(install);
+  });
+  assert.equal(s.vm.pc(), install, "stop before the installation bank transition");
+  assert.equal(s.vm.peek(0xcafe), 1, "validation leaves BASIC's nesting flag unchanged");
+  assert.equal(s.vm.romVisible(0xb234), true, "validation leaves BASIC visible");
+  s.vm.step();
+  assert.equal(s.vm.pc(), resume);
+  assert.equal(s.vm.peek(0xcafe), 0, "nesting flag is cleared before the soft switch");
+  s.vm.addBreakpoint(resume);
+  const nmi = rom[0xfffa] | rom[0xfffb] << 8;
+  s.vm.addBreakpoint(nmi);
+  s.vm.readBus(0xc070); // real VIA1 CB2 NMI, through the unchanged ROM handler
+  run(s, 10);
+  assert.equal(s.vm.pc(), nmi, "the interrupt must actually enter the ROM NMI vector");
+  s.vm.removeBreakpoint(nmi);
+  run(s, 100);
+  assert.equal(s.vm.pc(), resume, "NMI returns between the flag store and soft switch");
+  assert.equal(s.vm.peek(0xcafe), 0);
+  assert.equal(s.vm.romVisible(0xb234), false, "NMI leaves BASIC disabled with the cleared nesting flag");
+  s.vm.clearBreakpoints();
+  run(s, 200);
+  assert.equal(s.vm.peek(0x89), 0xa5, "ANIX and sector I/O still start after the interrupted bank transition");
+  console.log("PASS NMI-safe installation transition and unchanged BASIC state on refusal");
 }
 
 // Read the actual written card through the guest's real SPI/ROM path. No host

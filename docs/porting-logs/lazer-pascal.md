@@ -100,6 +100,11 @@ sector index: shifting a track in an eight-bit accumulator and saving only the
 last carry aliases tracks 32-34 onto 0-2. The adapter now shifts into a full
 16-bit index. Review also identified a full FAT directory's EOC as a missing-file
 case, not a data-cluster address, and the need to restore BASIC on EXIT.
+A final review caught the startup counterpart: disk validation must precede any
+BASIC-bank change, and `$CAFE` must be cleared before selecting RAM with `$C007`.
+The reverse order allows an intervening ROM NMI to restore BASIC unexpectedly.
+The regression interrupts the actual transition via VIA1 CB2 and the unchanged
+ROM NMI handler; refusal fixtures also check that BASIC remains selected.
 
 ## Verification and limits
 
@@ -126,6 +131,8 @@ cover 512-byte and 4 KB clusters, reserved FAT high bits, missing/wrong-sized or
 fragmented disk files, a full directory ending at EOC, reserved/bad/end starting
 clusters, and a mismatched ROM. Supplied-disk checks also exercise disk-full error
 unwind, post-EXIT DOS commands (including BASIC-bank `BSAVE`), and relaunch.
+An instruction-boundary VIA1 NMI test verifies that installation still reaches
+ANIX when interrupted between the nesting-flag store and bank soft switch.
 
 This is emulator-verified, not physical-board or full-language certification.
 Native-host and physical PS/2 trials have not been run. The card and directory
