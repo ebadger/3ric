@@ -49,6 +49,15 @@ ROM disk `$C3xx`, Mockingboard `$C4xx`, Disk II PROM `$C6xx`), RAM2, and ROM
 $C0xx devices) → device responds; custom video logic → VGA/artifact-color output`. The emulator models
 this same routing in `VM::DoSoftSwitches` and the device handlers.
 
+### Video ROMs
+
+The C# tools in `romgen/` generate data for the video circuit, not 65C02 firmware.
+`syncsignals` produces the timing signals (`signals.dat`), `videaddress` produces
+the video RAM address sequence (`lowbyte.dat` and `highbyte.dat`), and `fontrom`
+produces `fontrom.dat`. The emulators render from video RAM and the font image;
+they do not load the timing or address ROMs into the CPU's address space.
+See [ROM and software](ROM-SOFTWARE.md) for the shared emulator images.
+
 ### System speaker
 
 - `kicad/3ric/softswitches.kicad_sch` decodes `$C030` without qualifying the access by
@@ -95,6 +104,7 @@ this same routing in `VM::DoSoftSwitches` and the device handlers.
 | 74-series address decoding | Final build | Replaced the intermediate 22V10 implementation; the schematic is the hardware-side memory-map contract. |
 | 22V10 address/color experiments | Historical | `22v10/` is retained to document intermediate designs; no 22V10 is used in the final build. |
 | Address-map validation | Present | `test/memory_map_test`. |
+| Video ROM generators | Present | `romgen/syncsignals/`, `romgen/videaddress/`, `romgen/fontrom/`. |
 | `$C030` system speaker | Shipped (schematic + emulator) | Address-decoded toggle latch drives `Y_SPEAKER`; the emulator exposes its centered mono signal in the combined PCM stream. |
 | Dual SNES controller interface | Shipped (schematic + emulator) | Shared PB6/PB7 latch/clock and active-low PB5/PB4 data; browser controllers exercise the same serial contract. |
 | Slot-4 dual-AY Mockingboard | Shipped | `$C400/$C480`, direct PHI2 clock, dual IRQ, hard stereo; shared emulator and browser implementation matches the schematic. |

@@ -133,7 +133,12 @@ These are existing mappings, not a new memory expansion.
   asserted and receiver interrupts are enabled in the 6551 command register. A write to the
   status address performs a programmed reset independent of the written value, preserving
   the control register and command parity bits.
-- **Micro-SD card (`MockMicroSD`).** `SDCard` frames SPI commands by counting bits from its
+- **Micro-SD card (`MockMicroSD`).** In both `MainWindow.xaml.cpp` and `web_bridge.cpp`,
+  `VM::CallbackWriteMemory` watches VIA1 port A (`$C201` and `$C20F`). Each write drives
+  CS (PA4), MOSI (PA2), then SCK (PA3) from the port's outputs. MISO feeds PA1 back into
+  the next read without replacing other input bits. The ROM's FAT32 routines use this
+  path for 512-byte sector transfers; the host does not interpret DOS commands.
+  `SDCard` frames SPI commands by counting bits from its
   power-on state; it does not resynchronize on chip select or on a command's start bits.
   A CPU reset leaves the card as it was, so a reset during a sector transfer leaves it
   mid-transfer, and the ROM's mount at reset then fails (`SD READ FAILED`) or hangs.
@@ -234,7 +239,7 @@ left/right AY) + framebuffer + serial + register state → host (native window o
 | Memory map + soft switches | Shipped | `vm.h` `MM_*`; the shared contract, including stable read-mapping identity, side-effect-free mapped inspection, and ROM-visibility queries. |
 | Text / lo-res / hi-res video | Shipped | `badgervmpal`; color/fringe logic shared with hosts. |
 | Keyboard + ACIA serial | Shipped | `$C000`/`$C010`; `PS2Keyboard`, `acia`. |
-| VIA1 + bit-banged SPI micro-SD | Shipped | `via` + `MockMicroSD`; `SDCard::ResetInterface()` gives a power-on SPI state with the card's contents kept (`web/test_embed.cjs` restarts the page's machine during a file load and the ROM mounts the card again). |
+| VIA1 + bit-banged SPI micro-SD | Shipped | `via` + `MockMicroSD`; `web/test_sd.cjs` exercises ROM reads and writes. `SDCard::ResetInterface()` gives a power-on SPI state with the card's contents kept (`web/test_embed.cjs` restarts the page's machine during a file load and the ROM mounts the card again). |
 | 65C22 timer reset/release | Shipped | Retained timer storage, independent counting/event arming, quiet unarmed wraps, and synthetic cold 6502 detection probes covered by native VIA tests and `web/test_mockingboard.cjs`; timing limits are stated above. |
 | Two serial SNES gamepads on VIA1 | Shipped | Shared native/WASM peripheral; latch/clock, active-low data, reset, and two-pad scans covered by MSTest. |
 | `$C030` system speaker + VM audio mixer | Shipped | Any read/write toggles the mono latch; centered PCM mixes with both AY channels; covered by native and WASM tests. |
