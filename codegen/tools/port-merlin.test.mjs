@@ -139,8 +139,11 @@ for (const exit of ["Q", "R"]) {
   }
   type("BSAVE AFTER.BIN 0800 0100\r", 5000000);
   assert.match(type("DIR\r", 3000000), /AFTER +BIN +\$00000100/);
-  vm.poke(0x9000, 0x42);
-  assert.equal(vm.peek(0x9000), 0x42, "DOS returns with RAM writable");
+  assert.equal(vm.romVisible(0x9000), false);
+  assert.equal(vm.romVisible(0xd000), true);
+  assert.equal(vm.peek(0xcafe), 0);
+  vm.writeBus(0x9000, 0x42);
+  assert.equal(vm.readBus(0x9000), 0x42, "DOS returns with RAM writable");
   vm.delete();
   console.log(`PASS ${exit}: DOS BSAVE and writable RAM after exit`);
 }
