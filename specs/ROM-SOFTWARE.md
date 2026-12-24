@@ -57,6 +57,36 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
   Files that are not that initial `BRUN` (snapshots, disk images, save data) are 8.3
   only and do not embed an address (`SNAP.BIN`, `GAME.BIN`). Folders already described
   below predate this rule; apply it when preparing a card for the machine and for new ports.
+- **Lazer Pascal SD workspace:** the local converter `codegen/tools/port-lazerpascal.mjs`
+  consumes the two owner-supplied DOS-order disks (raw or gzip) and produces `PASCAL/`.
+  `CD PASCAL`, then `BRUN LAZR0800.PRG 0800` launches the original ANIX shell.
+  As selected by the owner, sources and compiled P-code live inside writable SD-backed
+  DOS disk images, not as individual FAT32 files. Drive 1 is a rebuilt work disk with
+  the original editor, the 48K compiler, a self-loading 48K interpreter, and examples;
+  drive 2 retains the supplied reference/source disk.
+  - **Workflow:** `ED HELLO.P` authors/loads text, `S HELLO.P` saves it, `Q` leaves
+    the editor (confirm `Y`), `PC HELLO.P` compiles to `P.OUT`, and `PRUN P.OUT`
+    loads the interpreter and executes that P-code. `EXIT` returns to 3RIC DOS.
+    ED accepts an empty Return to end insertion (a guarded one-byte adaptation);
+    Lazer's postfix `#` prints decimal numbers, e.g. `WRITELN(TOTAL#)`.
+    No host compiler or fabricated Pascal implementation stands in for Lazer's tools.
+  - **Storage:** ANIX retains its DOS 3.3 file manager (create, read, write, close,
+    catalog, rename and delete). Only RWTS is replaced, translating 256-byte sectors
+    into SD reads/read-modify-writes inside `WORK.DSK` or `REF.DSK`. The loader requires
+    exact-sized, contiguous files and rejects missing/broken chains before starting.
+    Re-conversion must refuse an existing workspace rather than erase authored programs.
+    Back up `WORK.DSK`. Browser SD writes remain in memory only: the current client
+    has no SD export facility, so a page reload loses edits.
+  - **Machine:** the 48K tools keep upper ROM visible; BASIC is disabled for ANIX at
+    `$9D00-$B7FF`. The adapter owns otherwise absent Disk II driver RAM above `$B800`.
+    ROM SD scratch zero page and ANIX's RWTS pointer are preserved across calls.
+    Keyboard input continues through the unchanged ROM NMI receiver. No firmware,
+    VM, web bridge, platform reference or hardware map changes are required.
+  - **Delivery/acceptance:** only converter, original adapter code, original example and
+    tests are repository assets; the supplied software and generated workspace stay local.
+    Verify editor-created source, save/reload, compiler success/errors, calculated output,
+    persistent P-code after cold boot, and disk write isolation on the shared emulator.
+    Physical-board and full-language compatibility remain separate acceptance work.
 - **Archon compatibility experiment:** an image-specific, disk-only adapter for the
   owner-supplied WOZ2 with SHA-256
   `a7722abdfc42ef7372b5183283b6f55464c3817b1c855256186cb5c30e600c8d`.
@@ -1072,6 +1102,7 @@ audio`; the program separately writes its editor and playhead into text video RA
 
 | Item | Status | Notes |
 |------|--------|-------|
+| Lazer Pascal SD workspace | Experimental / emulator-verified | Original ED, 48K compiler and interpreter on writable SD-backed ANIX disks. Tests author/save/reload source, compile a function/loop program, execute calculated output, reject invalid Pascal, preserve adjacent sectors/reference drive, and recompile/run saved files after a cold restart. No native-host or physical-board trial; see [porting log](../docs/porting-logs/lazer-pascal.md). |
 | 3RIC Talks v1 challenge contract | Implemented; no engines yet | Original dual-AY TTS, bank-aware RAM rules, reusable ABI and separate source/PR submissions. No speech or hardware result claimed. |
 | System ROM (monitor / DOS shell / FAT32) | Shipped | `badger6502.bin`; boots to monitor. |
 | Microsoft BASIC | Shipped | `$9000–$BFFF`; not Applesoft (known gap). |
