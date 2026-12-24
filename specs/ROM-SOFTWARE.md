@@ -749,6 +749,43 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
     the strobe) does not take that path. No ROM, VM, web bridge or hardware
     change. The game runs at the 3RIC clock.
   - **Acceptance and limits:** see [`docs/porting-logs/shamus.md`](../docs/porting-logs/shamus.md).
+- **Risk v1.4 SD-card port:** `node codegen\tools\port-risk.mjs RISK.DSK <out>`
+  converts the owner's DOS-order ProDOS `/RISK` image (SHA-256
+  `79bfa0ab748b1d6d58b18135de285436bb3f3be13a93ca4e16747d1f6039c52f`)
+  into a new `RISK/` folder. Copy the whole folder to FAT32, then `CD RISK`
+  and `BRUN RISK0800.PRG 0800`. Neither the disk nor the output is distributed.
+  - **Boot and play:** the loader checks the ROM SD/FAT32 routines and NMI
+    proxy, looks up both data files in the current directory and maps their
+    FAT chains to sector addresses. Require the expected sizes, headers and
+    chain lengths; fragmentation is allowed. Reject a read-only save file,
+    cluster numbers outside the FAT or the volume's complete data clusters,
+    or a save chain sharing the game's last cluster. The FAT32 volume must
+    fit the mounted MBR partition. Use a healthy, trusted card. `RISK.BIN` holds the `Y`
+    initializer, `RISK.SYSTEM` and the game's ProDOS blocks 8-211 in block
+    order. The game's relocated `$B513` loader calls `$BF00` to read each
+    block through the ROM's `sd_readsector`. Only language-card bank 1 gets
+    the `$D370` success byte: bank 2 holds game code. The Seven Cities
+    resident at `$CF00` handles keyboard NMIs and restores the active bank.
+    Mask IRQs during loading and disable ACIA receiver and Mockingboard
+    interrupts during play. Keep IRQs masked when the menu selects ROM;
+    in language-card RAM mask any stray hardware IRQ on return rather
+    than dispatching to Risk's `$03FE` restart routine. For a banked `BRK`,
+    restore monitor I/O and forward the original interrupt frame to ROM.
+    Keyboard input through `$C000`/`$C010` drives the original text menus
+    and hi-res map; omit the Apple mouse/analog probes and return to the
+    ROM on exit. No ROM, VM, bridge, memory-map or hardware change.
+  - **Persistence:** the game's `/R/RISK.CONFIG` and `/R/SAVED/<name>`
+    file calls use `SAVES.DAT` rather than a second floppy. Sector 0 holds
+    a version tag and the optional 22-byte configuration; sector 1 holds
+    32 length-prefixed names of up to 15 characters. Each slot has three
+    sectors of game state (`$0800-$0DFF`), starting at sector 2. Directory
+    reads rebuild the game's ProDOS listing; save, restore and delete use
+    the same slot mapping. A new name or configuration is visible only
+    after a successful write; closing a failed save discards the pending
+    entry. Only this file can be written, using the ROM's
+    `sd_writesector`. Raw block writes and floppy formatting are disabled.
+    The converter must never replace existing saves. See the [Risk card
+    and keyboard guide](../docs/porting-logs/risk.md).
 - **Bouncing Ball (scottybe's community contribution):** the canonical source remains
   `web/programs/bouncing-ball.s`, loaded at `$0800` by the gallery, assembler, or
   `BRUN BOUNCE.PRG 0800`. Its 114-vertex, 128-face checkerboard sphere is transformed,
@@ -1098,6 +1135,7 @@ audio`; the program separately writes its editor and playhead into text video RA
 | Lemonade Stand PRG | Experimental / emulator-verified | `codegen/tools/port-lemonade.test.mjs` checks the retokenizer. With `LEMONADE_DSK`, the owner disk plays through the lo-res title, one player and the first day's sales (`GLASSES SOLD`). A full season, the thunderstorm and the physical board are open. The speaker is about 1.54x the Apple II pitch; the ROM `FMULT` bug is unpatched. See [`docs/porting-logs/lemonade-stand.md`](../docs/porting-logs/lemonade-stand.md). |
 | Defender PRG | Experimental / emulator-verified | `codegen/tools/port-defender.test.mjs` assembles the loader and checks the patch sites. With `DEFENDER_DSK`, the original disk draws the hires title, paces the attract poll, starts a wave on Return, climbs on A, and faces left and fires from the pad. A finished wave, the re-enabled paddle path and the physical board are open. Speaker clicks stay at the 3RIC clock. See [`docs/porting-logs/defender.md`](../docs/porting-logs/defender.md). |
 | Shamus SD-card port | Experimental / emulator-verified | `codegen/tools/port-shamus.test.mjs` drives the real loader on the ROM DOS with a synthetic card (game at `$0A00`, trampoline `JSR`, monitor page, vectors, zero page from bank 2, `$9600` from bank 1, and a wrong snapshot refused). With `SHAMUS_DISK`, the original disk resumes at `$8234`, reaches the difficulty menu and draws room 0. A cleared room, the paddles and the physical board are open; requires contiguous files and the current ROM's SD routines. The game runs at the 3RIC clock. See [`docs/porting-logs/shamus.md`](../docs/porting-logs/shamus.md). |
+| Risk v1.4 SD-card port | Experimental / emulator-verified | `port-risk.test.mjs` exercises 512-byte, 4 KB and 32 KB clusters. With `RISK_DSK`, two keyboard players reach the map, claim a territory, save a position and settings, quit to DOS and restore the same turn and armies after `BRUN`. Native PS/2 coverage is for the resident only. No full game or board trial. See [Risk](../docs/porting-logs/risk.md). |
 | 6502 program library | Ongoing | `codegen/programs/`, `emulator/AICodeGen/` (games/demos). |
 | Bouncing Ball | Implemented / cycle-guarded | 5,376-byte standalone image; 419,704 mean / 438,580 worst cycles over 128 pixel-identical frames, an 11.47x mean speedup over PR #58 and 14% faster than the first optimized version. `codegen/tools/bouncing-ball.test.mjs` covers motion/page history, all signed-byte products, 4,096 independent angle pairs, 512 independent complete rasters, every restore alignment, extreme positions, memory boundaries, keyboard exit, and ROM WOZ boot. |
 | 3RIC Groovebox | Shipped | Six-voice, 16-step Mockingboard sequencer; gamepad/keyboard editing and timer-driven stereo sound. `codegen/tools/groovebox.test.mjs` covers real stereo PCM, all controls, fractional tempo, clean exit, and a dense-step/input deadline below 6,556 cycles. |

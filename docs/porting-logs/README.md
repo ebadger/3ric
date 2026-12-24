@@ -37,6 +37,7 @@ below as working on the physical machine.
 | [Clue](clue.md) (2026-12-02) | The crack loader stays; ProDOS `READ_BLOCK`/`WRITE_BLOCK` become SD reads of the two images, and `$D370` has to be 1 in both language-card banks | Converter, loader and shim tests on synthetic cards (read, read-modify-write, both drives, two cluster sizes, refusals); WASM boot of the original disks through the hires intro, a key into the relocated main, and Start New Game past the module load; a played game, the board, saves, joystick and the physical board are open |
 | [Defender](defender.md) (2026-12-02) | The one BRUN is the whole game; the fire hook has to leave the compare flags in the status register, because a pushed copy sits where `RTS` reads the return address | Converter and glue tests; WASM play of the original disk through the hires title, a started wave, a climb and a pad shot; a finished wave and the physical board are open |
 | [Shamus](shamus.md) (2026-12-02) | The boot file is a language-card snapshot and a trampoline, not the game; record the bank around the copy, and put the monitor back under the bell | Converter and glue tests on a synthetic card (snapshot, game, vectors, a wrong snapshot); WASM play of the original disk through the difficulty menu into room 0; a cleared room, the paddles and the physical board are open |
+| [Risk v1.4](risk.md) (2026-12-23) | Keep raw ProDOS overlay reads separate from named saves; the disk driver's status byte belongs to bank 1 only | Fragmented FAT32 cards, keyboard play, game and configuration saves, DOS quit and restore; native PS/2 resident, no board trial |
 
 ## Scope and evidence
 
@@ -55,7 +56,7 @@ this directory: Dirt Bike is free software (GNU GPL v3), and since 2026-10-22 it
 notice and source pointers in `emulator/Data/sd-card/`.
 
 Historical patchers and runbooks named in the four September logs are **not present
-in this checkout**. The newer Archon, Ultima V, Ultima I, Ultima II, Ultima III, Wizardry I, Dirt Bike, Spy vs Spy II, Jungle Hunt, Pitstop II, Sargon III, Chessmaster 2000, Conan, Clue, Temple of Apshai, Lemonade Stand, Defender and Shamus experiments include their own
+in this checkout**. The newer Archon, Ultima V, Ultima I, Ultima II, Ultima III, Wizardry I, Dirt Bike, Spy vs Spy II, Jungle Hunt, Pitstop II, Sargon III, Chessmaster 2000, Conan, Clue, Temple of Apshai, Lemonade Stand, Defender, Shamus and Risk experiments include their own
 converters and tests, but none of the original or converted game data (apart from Dirt Bike's card, above). Local commit IDs identify retained development history;
 they may not be reachable from `origin` or available in a fresh clone. They are
 intentionally not GitHub commit links. The offsets, transformations, hashes, and
