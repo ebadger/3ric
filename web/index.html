@@ -981,10 +981,7 @@
       if (audioGenerating) vm.drainAudio();
     }
 
-    // Boot a 5.25" floppy: re-seed a clean machine, insert the .woz into drive 1,
-    // then leave DOS with "MON" and type "C600G" to jump to the Disk II boot ROM at
-    // $C600 -- exactly how a user boots a disk on the real hardware.
-    async function bootDisk(bytes, label) {
+    function validateWozBytes(bytes) {
       if (bytes.length > maxWozFileSize) {
         throw new Error(`WOZ image exceeds the ${maxWozFileSize / (1024 * 1024)} MiB limit`);
       }
@@ -997,16 +994,29 @@
           bytes[4] !== 0xff || bytes[5] !== 0x0a || bytes[6] !== 0x0d || bytes[7] !== 0x0a) {
         throw new Error("not a valid .woz image");
       }
+    }
+
+    // Boot a 5.25" floppy: re-seed a clean machine, insert the .woz into drive 1,
+    // then leave DOS with "MON" and type "C600G" to jump to the Disk II boot ROM at
+    // $C600 -- exactly how a user boots a disk on the real hardware.
+    async function bootDisk(bytes, label) {
+      validateWozBytes(bytes);
       inputQueue.length = 0;
-      await loadRom();
-      initializeRom();
-      if (!vm.insertDisk(0, bytes)) {
-        throw new Error("invalid or unsupported WOZ2 disk image");
+      debuggerController?.setProgram("", []);
+      debuggerController?.beginProgramLoad();
+      try {
+        await loadRom();
+        initializeRom();
+        if (!vm.insertDisk(0, bytes)) {
+          throw new Error("invalid or unsupported WOZ2 disk image");
+        }
+        activeDisk = { bytes, label };
+        typeString("MON\rC600G\r");
+        statusEl.textContent = "booting " + (label || "disk") + "\u2026";
+        focusScreen();
+      } finally {
+        debuggerController?.endProgramLoad();
       }
-      activeDisk = { bytes, label };
-      typeString("MON\rC600G\r");
-      statusEl.textContent = "booting " + (label || "disk") + "\u2026";
-      focusScreen();
     }
 
     async function loadWozUrl(value) {
