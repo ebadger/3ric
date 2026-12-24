@@ -769,7 +769,8 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
     Mask IRQs during loading and disable ACIA receiver and Mockingboard
     interrupts during play. Keep IRQs masked when the menu selects ROM;
     in language-card RAM mask any stray hardware IRQ on return rather
-    than dispatching to Risk's `$03FE` restart routine. Preserve `BRK`.
+    than dispatching to Risk's `$03FE` restart routine. For a banked `BRK`,
+    restore monitor I/O and forward the original interrupt frame to ROM.
     Keyboard input through `$C000`/`$C010` drives the original text menus
     and hi-res map; omit the Apple mouse/analog probes and return to the
     ROM on exit. No ROM, VM, bridge, memory-map or hardware change.

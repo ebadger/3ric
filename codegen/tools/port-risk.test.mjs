@@ -156,6 +156,18 @@ for (const [sectorsPerCluster, totalSectors] of [[1, 131072], [8, 600000], [64, 
   mli(0xc8, open, 0x46);
   path("/R/SAVED/NEXT");
   mli(0xc8, open);
+  // A software break must reach BREAK with its original B bit and PC,
+  // not the hardware IRQ dispatch through Risk's restart vector.
+  for (let a = 0x36; a <= 0x39; a++) vm.poke(a, 0); // Y clears CSW and KSW
+  vm.poke(stub.symbols.CALL, 0);
+  vm.addBreakpoint(0xfa8f);
+  until(vm, 0xfa92);
+  const frame = 0x0101 + vm.sp();
+  assert.ok(vm.peek(frame) & 0x10);
+  assert.equal(read(vm, frame + 1, 2).readUInt16LE(), stub.symbols.CALL + 2);
+  until(vm, 0xfd1b);
+  assert.equal(vm.textMode(), 1);
+  assert.match(read(vm, 0x480, 40).map((b) => b & 127).toString(), /A=00 X=A1 Y=B2/);
   vm.delete();
   console.log(`PASS Risk: blocks, banks and last save slot, fragmented ${sectorsPerCluster * 512}-byte clusters`);
 }

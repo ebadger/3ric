@@ -64,7 +64,9 @@ The loader masks IRQs, then disables both Mockingboard VIAs' interrupts and
 the serial receive interrupt. Risk's IRQ target at `$B487` is a restart, not
 a device handler. A local handler masks stray IRQs while RAM is selected.
 The start/file menu selects ROM, hiding that handler, so its `$84FE` `CLI`
-becomes `SEI`. ROM reset restores serial input on exit.
+becomes `SEI`. A banked `BRK` instead restores the monitor vectors cleared
+by `Y` and gives the ROM the original break frame. ROM reset restores
+serial input on exit.
 The game uses the keyboard, not the Apple mouse-card or paddle probes.
 
 The separate `/R` volume is just the game's file operations. `SAVES.DAT`

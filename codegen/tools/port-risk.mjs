@@ -26,7 +26,6 @@ SAVE_BLOCKS = ${saveBlocks}
 GAME_MAP    = $F000
 SAVE_MAP    = $F400
 SIG_BANK1   = ${r.SIG_BANK1}
-ROM_IRQ     = ${r.IRQ_ENTRY}
 `;
   const shim = assemble(layout + source("risk", "shim.s")
     + `\ngame_tag: .text "${gameTag}"\nsave_tag: .text "${saveTag}"\ntags_end:\n`);

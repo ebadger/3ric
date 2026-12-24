@@ -53,9 +53,17 @@ irq_entry:
         pla
         rti
 software_break:
+        phy
+        bit $C082               ; ROM must see the original frame, including B
+        jsr $FE84               ; reset text attributes and the window
+        jsr $FB2F
+        jsr $FE93               ; Y cleared the output and keyboard vectors
+        jsr $FE89
+        jsr $FC58
+        ply
         plx
         pla
-        jmp ROM_IRQ
+        jmp ($FFFE)
         .org $BF98
         .byte $60               ; 64 KB: don't cache modules on a RAM disk
 launch:
