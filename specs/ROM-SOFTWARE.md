@@ -86,6 +86,62 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
     Physical-board operation, landing, mission completion and saved progress
     remain unverified. See
   [`docs/porting-logs/halley-project.md`](../docs/porting-logs/halley-project.md).
+- **World Karate Championship compatibility port:** a disk-only adaptation of the
+  owner-supplied, DOS-sector-order `wckarate.dsk` (143,360 bytes, SHA-256
+  `6d3892128898de49c24d8cebc975dd822b3880bb8536a26b8d688d321644a2ca`).
+  It targets the same unchanged 3ric ROM fingerprint as the Archon adapter below.
+  Neither the supplied game nor generated images are repository assets.
+  - **Boot and disk:** keep the existing ProDOS boot blocks, file allocation, game,
+    title and eight scenery images. Initialize the slot-6 game reader's head record
+    to the final track loaded by this exact boot image instead of its stale initial
+    value. Enter through the real `$C600` loader, not a host-injected game snapshot.
+    The adapter stages at `$5A00-$5FFF`: startup copies graphics only through `$59FF`,
+    and the subsequent title-picture read overwrites this staging area before play.
+  - **Bank-safe input:** reserve `$C800-$C8FF`, `$CC00-$CDFF`, `$CF00-$CFFF` and the existing
+    language-card vector holes at `$FFF8-$FFFF` for this profile. Preserve both
+    `$D000` graphics banks, interrupted registers/flags/stack and bank selection.
+    Scenery-cache copies must never temporarily overwrite the live RAM NMI vector,
+    nor restore a vector to ROM code hidden by the cache. Reuse the Archon port's
+    fast PS/2 receiver/ROM-decoder forwarding path without changing its emitted code.
+    These reservations are not a general declaration of free system RAM.
+    Speaker waveform reads use a boot-time copy of the ROM's `$D000` page, and
+    in-game waits use an instruction-equivalent RAM copy of `WAIT`; long beeps
+    must not hide the fast RAM input handler by exposing ROM for their duration.
+    Gameplay does not use maskable interrupts: retain `SEI` after every scenery
+    copy while upper ROM is hidden. The copied IRQ vector still points at ROM
+    code replaced by scenery; an asserted serial/expansion IRQ must not execute
+    that data. PS/2 input remains NMI-driven and must work with IRQ held active.
+  - **Random choices:** replace the game's self-modifying `$6D76` sampler, which
+    assumes changing Apple II video-bus values at `$C057`, with an advancing
+    nonzero 16-bit software LFSR. Reuse the project's right-shift/`$B400` feedback
+    convention, return the XOR of both state bytes in A, preserve X/Y, and recover
+    from an all-zero state. Keep the game's AI, choice tables and bounded-selector
+    routine unchanged. Every positive selector limit 1-32 must terminate with
+    constant soft-switch backing bytes; verify the full 65,535-state generator
+    period and prolonged SNES-only fights, not only initial controller response.
+  - **Controls:** retain 1/2 for single/two-player games, Esc pause, Ctrl-S sound,
+    Ctrl-J/Ctrl-K for player one's joystick/keyboard modes, and the original two
+    keyboard direction grids and attack modifiers. Replace analog paddle timing
+    with real SNES serial reads through VIA1; D-pad supplies digital directions,
+    with opposite directions cancelling, and B/X supplies the attack modifier.
+    Player two may use its SNES pad or its original keyboard controls without
+    stale pad motion after release. Start on pad 1/2 starts the respective mode
+    on a fresh press and must not overwrite a pending keyboard character.
+    At 1.5734375 MHz, hold the shared SNES latch high for at least 19 cycles
+    (12 microseconds) and each clock level for at least 10 cycles (6 microseconds).
+    Verify the actual VIA pin transitions; the emulator's ideal shift registers
+    alone cannot establish physical-controller timing.
+  - **Delivery and acceptance:** reject other disk/ROM revisions and existing output
+    paths; convert the separately patched DSK sectors to a bootable WOZ2 using the
+    existing codec. Guard the input ROM ABI on-machine before installing the adapter.
+    Verify actual output-disk boot, both starting locations, scenery reloads,
+    single/two-player movement and attacks, keyboard/pad interaction, pause/sound,
+    and native PS/2 input. Preserve the game-owned rules, rendering and speaker
+    routines; timing/pitch remain tied to 3ric's native clock. No firmware, VM,
+    web bridge, memory-map, generated-reference or hardware-decoder change is required.
+    Emulator evidence is not physical-board or complete-playthrough approval.
+    Commands, fingerprints and coverage limits are recorded in
+    [`docs/porting-logs/wckarate.md`](../docs/porting-logs/wckarate.md).
 - **Archon compatibility experiment:** an image-specific, disk-only adapter for the
   owner-supplied WOZ2 with SHA-256
   `a7722abdfc42ef7372b5183283b6f55464c3817b1c855256186cb5c30e600c8d`.
@@ -1091,6 +1147,14 @@ For Groovebox:
 software-envelope state -> real VIA/AY register writes -> shared VM stereo PCM -> host
 audio`; the program separately writes its editor and playhead into text video RAM.
 
+For World Karate Championship:
+`owner DSK + checked ROM -> guarded local patcher -> WOZ -> $C600/ProDOS boot ->
+resident install -> original game + bank-safe keyboard/SNES input -> game-owned
+movement, attacks and disk scenery reads -> hi-res pages / $C030 -> existing
+native/WASM framebuffer and PCM`. Physical PS/2 edges reach the shared resident
+receiver and ROM decoder; controller state reaches the game through VIA1 serial
+pins. Scenery copies and sound waits retain that interrupt path.
+
 ## Dependencies
 
 - **Upstream:** the assembler/build (cc65/ca65 for the ROM; `CODEGEN.md` for programs).
@@ -1107,6 +1171,7 @@ audio`; the program separately writes its editor and playhead into text video RA
 | Font ROM | Shipped | `fontrom.dat`. |
 | Disk II boot PROM | Shipped | `$C600`; boots self-booting WOZ images. |
 | The Halley Project | Revised disk candidate / emulator-verified | Five guarded edits remove unsupported `$C019` waits and restore full hyperspace input. Native PS/2/SNES and repeated WASM hyperspace/exit checks pass; the revised disk still needs physical confirmation, and white horizontal bands remain an open hardware report. |
+| World Karate Championship disk-only port | Revision 2 / hardware confirmation pending | Revision 1 froze on the board. Revision 2 replaces the reproducibly stuck Apple II video-bus random sampler, keeps IRQ masked while its ROM handler is hidden, and extends the SNES latch pulse. Full-period/constant-bus PRNG, extended held-IRQ gameplay and native PS/2/LED/pin-timing checks cover the changes; no physical-board approval claimed. See the porting log. |
 | Archon disk-only compatibility adapter | Experimental / emulator-verified | Exact-image patcher; actual disk boot, options, keyboard and two-pad board/combat input, runtime mismatch guards, and native PS/2/LED/register/bank checks. Physical board and full-playthrough approval remain open; see the porting log. |
 | Ultima V SD-card port | Experimental / emulator-verified | `codegen/tools/port-ultima5.test.mjs` drives the real loader/resident/shim on the ROM DOS with synthetic volumes (and boots the original disks to the title with `U5_DISKS`); `port-ultima5.native.ps1` decodes real PS/2 frames at 94-160-cycle periods with language-card RAM mapped, including Caps Lock LED exchanges and a `$C010` strobe on a stop-bit edge. The suite also plays a synthetic two-region song end to end (on-demand `SONG01` load, timer-IRQ ticks in bank 2, pause/load/resume, reload after a block read), tests the song packer (phrase subroutines, two-region layout, replay check) and the stale-folder check, and checks the 46 music-site patches; a session-only py65 harness matched the player to the reverse-engineered driver per tick for all 15 songs. Manual WASM play covered creation, save, overworld, combat, towne entry, pad-only menu/walking/Ztats, and music (title theme at the title, huts song on *Journey Onward*, on-demand song switches). Board: running after the PS/2 fix; pads and music not yet tried on the board. Dialogue, dungeons and endgame are open; block reads cost ~1.7 M cycles. |
 | Seven Cities of Gold SD-card port | Experimental / emulator-verified | `codegen/tools/port-sevencities.test.mjs` runs the real loader, resident and both shim copies on the ROM DOS/SD emulation with synthetic disks at 512-byte and 4 KB clusters, plus missing/fragmented/ROM refusals (`SEVENCITIES_DISKS` adds an original-disk boot to the title); `port-ultima5.native.ps1 -Resident codegen\patches\sevencities\resident.s` passes the native PS/2 checks. Scripted WASM play: menus, sailing, landing, natives; World Maker created a world that then played. A save at the Pub, resume, and the physical board are open; requires contiguous files and the current ROM's SD routines. |

@@ -70,6 +70,7 @@ $node = "C:\Users\ebadger\emsdk\node\22.16.0_64bit\bin\node.exe"
 & $node codegen/tools/make-sd-card.test.mjs # the card = Dirt Bike release + converter patches + committed glue (DIRTBIKE_DSK = byte-for-byte rebuild)
 & $node web/test_disk.cjs                # real browser cold boot -> MON -> C600G, with/without SD
 & $node web/test_woz_download.cjs        # Disk II boots, overlap-safe images through 34,560 bytes, size guards
+& $node codegen\tools\patch-wckarate.test.mjs # payload guards; add --dsk <original.dsk> for game integration
 & $node codegen\tools\port-ultima5.test.mjs # Ultima V shim, pads and music (set U5_DISKS to also boot the real disks)
 & $node codegen\tools\port-ultima3.test.mjs # Ultima III RWTS shim on ROM DOS (set U3_DISKS to also play the real disks)
 
@@ -112,6 +113,7 @@ secrets. Nothing to configure and nothing to commit. (The only "secret" is the s
 | `web/serve.ps1` | Local static server for the browser build (port 8011). |
 | `codegen/tools/run6502.mjs` | Assemble → run → check a 6502 program; emit a card-ready `.PRG`. |
 | `codegen/tools/gen_platform_ref.mjs` | Regenerate `codegen/platform/platform-ref.*` from `vm.h` + `badger6502.dbg`. |
+| `codegen/tools/patch-wckarate.mjs` | Create a local, exact-image World Karate Championship WOZ port from the owner's original DSK; game assets are not published. |
 
 ## Current state / known gaps
 
@@ -219,6 +221,16 @@ secrets. Nothing to configure and nothing to commit. (The only "secret" is the s
   `codegen\tools\patch-archon.mjs` creates a separate local WOZ without changing the
   ROM or VM. Native PS/2/LED and WASM board/combat checks pass; hardware confirmation
   remains open. See [`docs/porting-logs/archon.md`](../docs/porting-logs/archon.md).
+- **World Karate Championship compatibility candidate:** revision 1 froze on hardware
+  during SNES-only gameplay. Revision 2 replaces the Apple II video-bus random sampler
+  (a constant bus reproducibly traps its rejection loop), keeps unused maskable IRQs
+  disabled while scenery covers their ROM handler, and lengthens the SNES latch to
+  the documented polling waveform. The disk-only adapter retains the unchanged ROM/VM.
+  Both locations, eight scenery reads, controls, speaker PCM, a full PRNG period,
+  two 450-million-cycle held-IRQ runs and native PS/2/LED/pad-pulse timing have emulator
+  coverage. The original and revised images remain local; revision 2 still needs
+  physical-board and complete-playthrough confirmation. See
+  [`docs/porting-logs/wckarate.md`](../docs/porting-logs/wckarate.md) for generation and controls.
 - **Ultima V (SD-card port, experimental):** `node codegen\tools\port-ultima5.mjs <disks> <out>`
   converts the owner's eight ProDOS disk sides into a `U5\` folder; copy it to the
   card, then `CD U5` and `BRUN U5.PRG 0800`. Game data stays local. A shim replaces
