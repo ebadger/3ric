@@ -81,6 +81,7 @@ pwsh codegen\tools\port-ultima1.native.ps1  # Ultima I pad glue: real PS/2 frame
 & $node codegen\tools\port-wizardry1.test.mjs # Wizardry I block driver on ROM DOS + SD, 3 cluster layouts (WIZ1_DISKS = real disks)
 pwsh codegen\tools\port-wizardry1.native.ps1  # Wizardry I resident through the native PS/2 harness (MSVC)
 & $node codegen\tools\port-dirtbike.test.mjs  # Dirt Bike SD files, pads, Apple II speed on ROM DOS (DIRTBIKE_DSK = real disk)
+& $node codegen\tools\port-baddudes.test.mjs # Bad Dudes DOS loader, graphics and controls; set BADDUDES_FRONT and BADDUDES_BACK for real play
 ```
 
 C++ CPU unit tests (`emulator/Badger6502VMTest`, MSTest): **Test → Run All Tests** in
@@ -335,6 +336,13 @@ secrets. Nothing to configure and nothing to commit. (The only "secret" is the s
   returns to the DOS. WASM play covered the title, the menu, a race, the saved setting
   and a staged record; no board trial yet. See
   [`docs/porting-logs/dirt-bike.md`](../docs/porting-logs/dirt-bike.md).
+- **Bad Dudes (SD-card port, experimental):** `node codegen\tools\port-baddudes.mjs <Front.DSK> <Back.DSK> <out>`
+  creates a private `BADDUDES\` folder. Copy it to the card, `CD BADDUDES`, then
+  `BRUN DUDE0800.PRG 0800`. Space or Start begins; arrows/WASD, Z to strike and
+  X to jump, or either SNES pad (D-pad, B/X strike, A/Y jump). The port uses
+  standard hi-res instead of IIe auxiliary memory. The first boss leads to
+  the Back side automatically; a separate stage-7 run reached the ending in
+  WASM. No board trial. See [Bad Dudes](../docs/porting-logs/bad-dudes.md).
 - **Disk II spin-up gap:** after the motor stops, the emulated drive gives no data for
   one second after motor-on, so Apple Pascal disks report error 9 between slow
   accesses (recorded in `EMULATOR.md`; not changed).

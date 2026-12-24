@@ -778,6 +778,32 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
     the strobe) does not take that path. No ROM, VM, web bridge or hardware
     change. The game runs at the 3RIC clock.
   - **Acceptance and limits:** see [`docs/porting-logs/shamus.md`](../docs/porting-logs/shamus.md).
+- **Bad Dudes SD-card port:** `codegen/tools/port-baddudes.mjs` takes the matching
+  owner-supplied DOS 3.3 Front and Back sides and builds a local `BADDUDES/`
+  folder. Copy the whole folder to the FAT32 card, `CD BADDUDES`, then
+  `BRUN DUDE0800.PRG 0800`. Neither the disks nor the resulting game ship here.
+  - Target the existing 64 KB machine, not a new IIe emulator mode. Replace the
+    floppy loader with ROM DOS file reads, select the right side automatically,
+    and adapt the auxiliary-memory/double-hi-res drawing path to standard hi-res.
+    Keep the original title/score and game overlays at `$DE00`, including the
+    stage selection, enemy AI, collision rules, timer and speaker effects.
+  - **Card and banking:** the loader installs the permanent game and adapter in
+    `$A800-$BFFF`, font/tables in language-card bank 2, and the existing Seven
+    Cities PS/2 interrupt forwarder at `$CF00`. Bank 1 holds the current spawn
+    script at `$DF00`. Use the ROM's `fat32_open_cd`, `fat32_finddirent`,
+    `fat32_opendirent` and `fat32_file_read_part` in the BRUN directory. Check
+    the ROM entry points, file sizes and transfers; report errors visibly.
+    Reads must follow the FAT, not assume contiguous files. Scores live in RAM.
+  - **Video and input:** convert both halves of each double-hi-res line, the font,
+    tiles, sprites and masks on the host. The guest composes each room from its
+    tile map, restores dirty areas from a 40 x 128 byte background, draws clipped
+    actors on the hidden page and uses the original page flip. Reuse the normal
+    enemies' space for each boss. Either SNES pad (direct VIA1 port B scan) or
+    the keyboard must start and control a game without IIe paddle hardware.
+  - Acceptance: run from a cold ROM DOS boot on the emulated SD card, check the
+    title, start and control a game, and exercise data from both sides. This is
+    not physical-board or complete-playthrough certification. See the
+    [card and controls guide](../docs/porting-logs/bad-dudes.md).
 - **Bouncing Ball (scottybe's community contribution):** the canonical source remains
   `web/programs/bouncing-ball.s`, loaded at `$0800` by the gallery, assembler, or
   `BRUN BOUNCE.PRG 0800`. Its 114-vertex, 128-face checkerboard sphere is transformed,
@@ -1091,6 +1117,11 @@ For Groovebox:
 software-envelope state -> real VIA/AY register writes -> shared VM stereo PCM -> host
 audio`; the program separately writes its editor and playhead into text video RAM.
 
+For Bad Dudes:
+`two DOS 3.3 catalogs -> local converter -> FAT32 folder -> ROM BRUN -> 65C02
+loader and level reads -> keyboard/pad input -> game logic -> standard hi-res
+RAM and speaker -> existing display and audio`. No firmware or VM changes.
+
 ## Dependencies
 
 - **Upstream:** the assembler/build (cc65/ca65 for the ROM; `CODEGEN.md` for programs).
@@ -1128,6 +1159,7 @@ audio`; the program separately writes its editor and playhead into text video RA
 | Lemonade Stand PRG | Experimental / emulator-verified | `codegen/tools/port-lemonade.test.mjs` checks the retokenizer. With `LEMONADE_DSK`, the owner disk plays through the lo-res title, one player and the first day's sales (`GLASSES SOLD`). A full season, the thunderstorm and the physical board are open. The speaker is about 1.54x the Apple II pitch; the ROM `FMULT` bug is unpatched. See [`docs/porting-logs/lemonade-stand.md`](../docs/porting-logs/lemonade-stand.md). |
 | Defender PRG | Experimental / emulator-verified | `codegen/tools/port-defender.test.mjs` assembles the loader and checks the patch sites. With `DEFENDER_DSK`, the original disk draws the hires title, paces the attract poll, starts a wave on Return, climbs on A, and faces left and fires from the pad. A finished wave, the re-enabled paddle path and the physical board are open. Speaker clicks stay at the 3RIC clock. See [`docs/porting-logs/defender.md`](../docs/porting-logs/defender.md). |
 | Shamus SD-card port | Experimental / emulator-verified | `codegen/tools/port-shamus.test.mjs` drives the real loader on the ROM DOS with a synthetic card (game at `$0A00`, trampoline `JSR`, monitor page, vectors, zero page from bank 2, `$9600` from bank 1, and a wrong snapshot refused). With `SHAMUS_DISK`, the original disk resumes at `$8234`, reaches the difficulty menu and draws room 0. A cleared room, the paddles and the physical board are open; requires contiguous files and the current ROM's SD routines. The game runs at the 3RIC clock. See [`docs/porting-logs/shamus.md`](../docs/porting-logs/shamus.md). |
+| Bad Dudes SD-card port | Experimental / emulator-verified | Both sides, all seven stages and bosses, standard hi-res, keyboard and either pad. `port-baddudes.test.mjs` plays through the automatic Front-to-Back transition and, separately via stage select, the last boss, ending and return to attract. Reduced palette; no uninterrupted seven-stage run or board trial. |
 | 6502 program library | Ongoing | `codegen/programs/`, `emulator/AICodeGen/` (games/demos). |
 | Bouncing Ball | Implemented / cycle-guarded | 5,376-byte standalone image; 419,704 mean / 438,580 worst cycles over 128 pixel-identical frames, an 11.47x mean speedup over PR #58 and 14% faster than the first optimized version. `codegen/tools/bouncing-ball.test.mjs` covers motion/page history, all signed-byte products, 4,096 independent angle pairs, 512 independent complete rasters, every restore alignment, extreme positions, memory boundaries, keyboard exit, and ROM WOZ boot. |
 | 3RIC Groovebox | Shipped | Six-voice, 16-step Mockingboard sequencer; gamepad/keyboard editing and timer-driven stereo sound. `codegen/tools/groovebox.test.mjs` covers real stereo PCM, all controls, fractional tempo, clean exit, and a dense-step/input deadline below 6,556 cycles. |
