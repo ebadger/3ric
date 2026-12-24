@@ -63,13 +63,17 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
   interrupts. It replaces ProDOS EXEC with a 40-column DOS menu, not a host
   assembler. No auxiliary RAM, 80-column editor, linker, ProDOS peripherals or
   multi-file assembly; no VM, ROM, web, platform-ref or hardware changes.
-  - Single-file workspace: symbols from `$1000`, source from `$4001` below `$7000`,
+  - Single-file workspace: symbols from `$1000`, source from `$4001` below `$7000`
+    with a separate `$FF` terminator allowed at `$7000`,
     absolute object storage from `$8000` below `$B000`, separate from the assembled
     `ORG`. Overflow or assembly errors must not enable saving/running bad output.
   - Save new 8.3 names only in the launch directory. Source `.S` preserves Merlin
     spacing and line endings; object `.PRG` is raw code, executable via DOS `BRUN`
     at the displayed origin. In-memory Run accepts `$0800-$8000` and leaves Merlin;
-    save work first. Use a dedicated folder on a healthy, backed-up FAT32 card.
+    save work first. Both Quit and a user program's `RTS` return through always-mapped
+    RAM. Restore the `$9000-$BFFF` ROM contents into RAM (including `BSAVE`), then
+    return to the current DOS directory with RAM visible as at boot.
+    Use a dedicated folder on a healthy, backed-up FAT32 card.
     The guest needs an unused end-of-directory slot and a contiguous run of free
     clusters in one FAT sector within the first 65,525 data clusters. It verifies
     writes, including mirrored FATs, before publishing the entry. No replacement,

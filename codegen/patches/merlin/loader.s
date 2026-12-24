@@ -1,6 +1,7 @@
 ; BRUN MER0800.PRG 0800. Install both $D000 banks with ROM still
 ; visible for interrupts, then enter EXEC in high main RAM.
         .org $0800
+        sei
         cld
         ; FAT32 internals and the interrupt proxy are ROM-specific.
         stz $06

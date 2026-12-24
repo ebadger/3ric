@@ -20,23 +20,15 @@
         jmp unsupported
 
 start:
-        lda $36
-        sta dos_csw
-        lda $37
-        sta dos_csw+1
         ldx #0
         txa
 clear:
+        sta $00,x
         sta $0800,x
         sta $BE00,x
         sta $BF00,x
         inx
         bne clear
-        ldx #$FF
-clear_zp:
-        stz $00,x
-        dex
-        bne clear_zp
         lda #$70
         sta $74
         sta $0D
@@ -53,6 +45,7 @@ clear_zp:
         lda #$A0
         sta $F3
 menu:
+        sei
         bit $C082
         cld
         ldx #$FF
@@ -125,14 +118,7 @@ edit:
         jmp $E2F8
 quit:
         jsr confirm
-dos:
-        lda dos_csw
-        sta $36
-        lda dos_csw+1
-        sta $37
-        jsr $ED32
-        jmp $EDE7
-dos_csw: .word 0
+        jmp dos
 confirm:
         jsr say
         .byte 13
@@ -183,9 +169,8 @@ run_ok:
         sta $3F
         ldy #0
         jsr $FE2C
-call:
-        jsr $FFFF
-        jmp dos
+        cli
+        jmp call
 
 ; Keep a result only across the immediate Q after a successful ASM.
 ; Merlin normally keeps the last object even after editing the source.

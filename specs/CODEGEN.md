@@ -141,7 +141,7 @@ breakpoints and current-PC highlighting.
 | Source listing metadata | Shipped | Each emitted record reports PC, bytes, source line, and instruction/data kind for browser debugging; covered by `asm6502.test.mjs`. |
 | `harness` + `run6502` validation loop | Shipped | serial/text/gfx/register checks + `.PRG`. |
 | `gen_platform_ref` platform reference | Shipped | from `vm.h` + `badger6502.dbg`. |
-| Merlin-8 SD converter | Experimental / emulator-verified | `port-merlin.test.mjs` drives the guest file services on synthetic cards. `MERLIN_DISK` adds the real edit/assemble/run cycle, 65C02 opcodes and saved binaries. |
+| Merlin-8 SD converter | Experimental / emulator-verified | `port-merlin.test.mjs` drives the guest file services, Run and return to DOS on synthetic cards. `MERLIN_DISK` adds the real edit/assemble/run cycle, 65C02 opcodes and saved binaries. |
 | Archon local WOZ patching | Experimental / emulator-verified | `patch-archon.test.mjs` covers synthetic editor fixtures and optional owner-supplied-disk gameplay; `patch-archon.test.ps1` covers native PS/2 timing and LED commands. Both game images stay outside the repository. |
 | Ultima V SD-card converter | Experimental / emulator-verified | `port-ultima5.test.mjs` covers the ProDOS reader, the guarded patches (keyboard and 46 music sites), the full shim on the ROM FAT32 routines with synthetic volumes, SNES pads, a synthetic two-region song played end to end, the song packer and the stale-folder check;
  `U5_DISKS` adds an original-disk title boot with the music timer running.

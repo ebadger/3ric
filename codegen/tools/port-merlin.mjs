@@ -19,14 +19,17 @@ export function buildGlue() {
   // The assembler's $DFFF tag is 5; the editor ends in RTS ($60).
   const irq = assemble("BANKSIG_VALUE = 5\nSHIM_DISK = 0\n" + source("wizardry1/resident"));
   const resident = irq.bytes.slice(0, irq.symbols.DISK_ENTRY - irq.org);
-  const exec = assemble(source("merlin/exec"));
+  const back = assemble(source("merlin/return"));
+  const exec = assemble(`CALL = ${back.symbols.CALL}\nDOS = ${back.symbols.DOS}\n` + source("merlin/exec"));
   const loader = assemble(`IRQ = ${irq.symbols.IRQ_ENTRY}\nSTART = ${exec.symbols.START}\n` + source("merlin/loader"));
   if (loader.org !== 0x800 || loader.bytes.length > 256 || irq.symbols.NMI_ENTRY !== 0xcf00 ||
-      irq.org !== 0xcf00 || !resident.length || resident.length > 256 ||
+      irq.org !== 0xcf00 || !resident.length || irq.org + resident.length > back.org ||
+      back.org + back.bytes.length > 0xd000 ||
       exec.org !== 0xb200 || exec.org + exec.bytes.length > 0xbe00) throw new Error("Merlin loader layout overflow");
   const prg = Buffer.alloc(0x4e32 - 0x800);
   prg.set(loader.bytes);
   prg.set(resident, 0x100);
+  prg.set(back.bytes, 0x100 + back.org - irq.org);
   prg.set(exec.bytes, 0x200);
   return { prg, symbols: exec.symbols };
 }

@@ -69,10 +69,16 @@ Programs using `RTS` should leave the stack, monitor and DOS state intact.
   `$DFFF` differentiates the assembler (`$05`) from the editor (`$60`).
 - 40-column text, one absolute source at a time. The original auxiliary-memory
   accesses now use separate main-RAM ranges: symbols from `$1000` with a
-  `$3F00` growth guard, source `$4001-$6FFF`, object `$8000-$AFFF`.
+  `$3F00` growth guard, source `$4001-$6FFF` (12,287 bytes plus an in-memory
+  terminator that can land at `$7000`), object `$8000-$AFFF`.
   3RIC EXEC occupies `$B200-$BDFF`. No full-screen ED, linker, `REL`, `OBJ`,
   disk macros/includes, `PUT`, `SAV`, printer or Apple monitor. Use menu **O**
   for object save. Long listings may wrap. This isn't full Merlin compatibility.
+- **Back to DOS:** Quit and a running program's `RTS` use `$CFB0` and the
+  remainder of the interrupt page. Don't overwrite that page. DOS starts with
+  RAM selected but calls code in the `$9000-$BFFF` range (e.g. `BSAVE` at
+  `$ACFD`). The return code copies that range from the BASIC bank into RAM and
+  leaves RAM selected, so the next DOS load can also use all 48 KiB.
 - **Card writes:** use a healthy, backed-up FAT32 card with one FAT or two
   mirrored FATs. This targets the current 3RIC ROM. EXEC uses the ROM's
   directory search, FAT lookup and SPI sector routines, not `BSAVE`'s
@@ -96,7 +102,8 @@ node codegen\tools\port-merlin.test.mjs
 pwsh codegen\tools\port-wizardry1.native.ps1
 ```
 
-The disk-free cases use synthetic cards and the guest file services. With the
+The disk-free cases use synthetic cards, guest file services, object launch
+and post-exit DOS `BSAVE`. With the
 disk, the WASM VM boots the converter output via ROM DOS, types the program,
 checks bytes, saves, resets, runs the saved PRG, reloads and edits the source,
 and exercises errors and the 12 KiB object limit. The native test covers the

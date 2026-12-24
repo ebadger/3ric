@@ -79,7 +79,7 @@ for (const options of [{}, { sectorsPerCluster: 64, totalSectors: 4300000 }]) {
   assert.match(type("N"), /COMMAND:/);
   assert.deepEqual(read(0x4001, source.length), source);
   assert.match(type("Ssource\r", 6000000), /SAVED/);
-  type(" QY");
+  type(" QY", 1000000);
   assert.match(type("DIR\r", 3000000), /SOURCE +S +\$00000201/);
   type("BLOAD KEEP.S 0800\r", 42000000);
   assert.deepEqual(read(0x800, guard.length), guard);
@@ -104,10 +104,45 @@ for (const options of [{}, { sectorsPerCluster: 64, totalSectors: 4300000 }]) {
   vm.poke(0x0e, 1 + line.length);
   assert.match(type("SLAST\r", 4000000), /SAVED/);
   assert.match(type(" SEXTRA\r", 4000000), /NO SPACE/);
-  type(" QY");
+  type(" QY", 1000000);
   assert.match(type("DIR\r", 4000000), /LAST +S +\$00000005/);
   vm.delete();
   console.log("PASS final directory slot and full-directory refusal");
+}
+
+// The WASM harness seeds both BASIC ROM and the underlying RAM. Remove
+// that accidental safety net: BSAVE must still work after both exits.
+for (const exit of ["Q", "R"]) {
+  const { vm, type, open, read } = await machine({ [launch]: prg });
+  vm.loadData(0x9000, Buffer.alloc(0x3000, 0xdb));
+  vm.poke(0, 0xff);
+  open();
+  assert.equal(vm.peek(0), 0);
+  if (exit === "R") {
+    // Stand in only for the unavailable ASM result: print K, map BASIC,
+    // then RTS. A return address inside the BASIC window cannot work.
+    const code = Buffer.from("a9cb20edfd2c06c060", "hex");
+    vm.loadData(0x8000, code);
+    vm.poke(symbols.VALID, 1);
+    vm.loadData(0xe4, Buffer.of(code.length, 0, 0xff, 7));
+    assert.match(type("R"), /RUN NEEDS ORG/);
+    vm.loadData(0xe6, Buffer.of(1, 0x80));
+    assert.match(type(" R"), /RUN NEEDS ORG/);
+    vm.loadData(0xe6, Buffer.of(0, 8));
+    assert.match(type(" OKEY0800\r", 6000000), /SAVED/);
+    assert.match(type(" RY", 1000000), /^K\n>/);
+    assert.deepEqual(read(0x800, code.length), code);
+    type("BLOAD KEY0800.PRG 3000\r", 3000000);
+    assert.deepEqual(read(0x3000, code.length), code);
+  } else {
+    assert.match(type("QY", 1000000), /\n>/);
+  }
+  type("BSAVE AFTER.BIN 0800 0100\r", 5000000);
+  assert.match(type("DIR\r", 3000000), /AFTER +BIN +\$00000100/);
+  vm.poke(0x9000, 0x42);
+  assert.equal(vm.peek(0x9000), 0x42, "DOS returns with RAM writable");
+  vm.delete();
+  console.log(`PASS ${exit}: DOS BSAVE and writable RAM after exit`);
 }
 
 if (process.env.MERLIN_DISK) {
@@ -130,7 +165,7 @@ if (process.env.MERLIN_DISK) {
   assert.match(type("L\r"), /START +LDA +#\$CF/);
   type("R 7\r LDA #$CE\r\r");
   assert.match(type("ASM\r", 2000000), /14 bytes, Errors: 0/);
-  assert.match(type("Q\rRY"), /^ON\n>/);
+  assert.match(type("Q\rRY", 1000000), /^ON\n>/);
   open();
   type("LDEMO\r", 4000000);
   assert.match(type("ASM\r", 2000000), /14 bytes, Errors: 0/);
@@ -146,7 +181,8 @@ if (process.env.MERLIN_DISK) {
   assert.match(large(12289), /OBJECT EXCEEDS 12K/);
   assert.match(large(12288), /12288 bytes, Errors: 0/);
   assert.match(type("Q\rOBIG0800\r", 15000000), /SAVED/);
-  type(" QYBLOAD BIG0800.PRG 2000\r", 14000000);
+  type(" QY", 1000000);
+  type("BLOAD BIG0800.PRG 2000\r", 14000000);
   assert.deepEqual(read(0x2000, 12288), Buffer.alloc(12288, 0x42));
   vm.delete();
   console.log("PASS Merlin-8: type, XC, assemble, save, reset, BRUN, reload, replace, run, diagnostics and 12K limit");
