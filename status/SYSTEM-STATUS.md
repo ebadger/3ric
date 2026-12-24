@@ -23,6 +23,13 @@ _Last updated: 2026-10-22 — ebadger (via Copilot): Dirt Bike is the SD card; `
 **Native emulator (Windows):** open `emulator/Badger6502VM.sln` in Visual Studio 2022 and
 build/run the `Console` or WinUI (`Badger6502Emulator`) host.
 
+**Hyper C (owner-supplied distribution):** convert a separate `HYPERC` folder,
+copy it to a backed-up FAT32 card, then `CD HYPERC` / `BRUN HC0800.PRG 0800`.
+Use native PS/2 emulation or browser **Lowercase (C)**. The original editor saves
+ordinary `.C` files; `cc name` compiles and `name` executes inside Hyper C.
+The stock public card is unchanged. See [the Hyper C guide](../docs/porting-logs/hyper-c.md)
+for conversion, editor controls, persistence and compatibility limits; no board trial yet.
+
 **Browser / WebAssembly build:**
 
 ```powershell
@@ -44,6 +51,8 @@ Node at `C:\Users\ebadger\emsdk\node\22.16.0_64bit\bin\node.exe` (not on `PATH`)
 ```powershell
 $node = "C:\Users\ebadger\emsdk\node\22.16.0_64bit\bin\node.exe"
 & $node codegen/tools/asm6502.test.mjs   # assembler encoding tests (no WASM build needed)
+& $node codegen\tools\port-hyperc.test.mjs # writable FAT32 adapter; HYPERC_DISK adds editor/compiler and fresh-VM persistence
+pwsh -NoProfile -File codegen\tools\port-hyperc.native.ps1 # HYPERC_DISK required: native compile/run, PS/2, Caps Lock, file-backed saves
 & $node codegen\tools\bouncing-ball.test.mjs # original pixels, 10x cycles, live 3D math, WOZ boot
 & $node codegen/tools/hackaday.test.mjs # Built from Bits scenes, music, timing, controls, WOZ boot
 & $node web/test_hackaday_page.cjs      # showcase page, source links, and committed preview

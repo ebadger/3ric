@@ -269,6 +269,7 @@
         <button id="sound" type="button" aria-pressed="true"
           title="Disable system-speaker and Mockingboard audio">Disable Sound</button>
         <button id="fullscreen" type="button" aria-pressed="false">Fullscreen</button>
+        <label><input id="case-sensitive" type="checkbox" /> Lowercase (C)</label>
         <span id="player-help">Click the screen for keyboard and sound.</span>
       </div>
       <div id="screen-area">
@@ -278,7 +279,7 @@
       <details id="virtual-keyboard">
         <summary id="virtual-keyboard-summary">VIRTUAL KEYBOARD <span class="vk-summary-hint">1983 Apple IIe layout</span></summary>
         <div id="virtual-keyboard-keys" role="group" aria-label="Virtual emulator keyboard"></div>
-        <p id="virtual-keyboard-caps-note" class="vk-note">Caps Lock is shown for layout fidelity; 3RIC input is uppercase-only.</p>
+        <p id="virtual-keyboard-caps-note" class="vk-note">Caps Lock is shown for layout fidelity. Enable Lowercase (C) for C source; Shift then selects uppercase letters.</p>
       </details>
       <p id="status" role="status" aria-live="polite">loading wasm&hellip;</p>
     </section>
@@ -1693,10 +1694,17 @@
       focusScreen();
       if (audioContext && !audioActivation && soundRequested) syncAudioForSpeed();
 
+      const caseSensitiveInput = document.getElementById("case-sensitive");
+      caseSensitiveInput.checked = false;
+      caseSensitiveInput.addEventListener("change", () => {
+        vm.setKeyboardCaseSensitive(caseSensitiveInput.checked);
+        canvas.focus({ preventScroll: true });
+      });
       BadgerVirtualKeyboard.mount(
         document.getElementById("virtual-keyboard-keys"),
         (byte) => inputQueue.push(byte),
         canvas,
+        { caseSensitive: () => caseSensitiveInput.checked },
       );
       const virtualKeyboardSummary = document.getElementById("virtual-keyboard-summary");
       document.getElementById("skip-emulator-input").addEventListener("click", () => {

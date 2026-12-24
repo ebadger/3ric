@@ -7,6 +7,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const assert = require("assert");
 const createBadgerVM = require("./badger6502.js");
 
 const DATA = path.join(__dirname, "data");
@@ -15,6 +16,14 @@ const font = fs.readFileSync(path.join(DATA, "fontrom.dat"));
 
 createBadgerVM().then((Module) => {
   const vm = new Module.WebVM();
+  vm.keyDown(0x61);
+  assert.strictEqual(vm.peek(0xc000), 0xc1, "legacy input remains uppercase");
+  vm.setKeyboardCaseSensitive(true);
+  vm.keyDown(0x61);
+  assert.strictEqual(vm.peek(0xc000), 0xe1, "C source retains lowercase");
+  vm.keyDown(0x7b);
+  assert.strictEqual(vm.peek(0xc000), 0xfb, "C punctuation is unchanged");
+  vm.setKeyboardCaseSensitive(false);
   vm.loadData(0x0000, new Uint8Array(rom.subarray(0, 0x10000)));
   vm.seedBasicRom();
   vm.loadFont(new Uint8Array(font));

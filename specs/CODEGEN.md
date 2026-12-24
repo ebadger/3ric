@@ -19,6 +19,7 @@ graphics / registers → produce a `.PRG` that also `BRUN`s on real hardware.
 
 | Tool | Role |
 |------|------|
+| `port-hyperc.mjs` | Local exact-release Hyper C converter; prepares ordinary FAT32 files and `HC0800.PRG` (65C02 loader/MLI adapter) from the owner's ProDOS disk, optionally gzipped. Refuses existing output folders and checks disk/ROM fingerprints and patch preimages. See `ROM-SOFTWARE.md`; original compiler binaries remain local. |
 | `asm6502.mjs` | Dependency-free two-pass 65C02 assembler (`assemble()` + CLI). **Dual-use:** the exact same file is a Node CLI *and* a browser ES module (the web assembler imports it) — the CLI tail is guarded by a `process`/node check and its `node:url` import is dynamic. |
 | `asm6502.test.mjs` | Assembler encoding tests (`node asm6502.test.mjs`) — the fast, no-build gate wired into `pre-push`. |
 | `harness.cjs` | Boots the WASM emulator, loads a program, runs it, captures serial/text/registers, detects halt. |
@@ -135,6 +136,7 @@ breakpoints and current-PC highlighting.
 
 | Item | Status | Notes |
 |------|--------|-------|
+| Hyper C FAT32 converter | Experimental / emulator-verified | `port-hyperc.test.mjs`: synthetic writable FAT32/MLI tests; `HYPERC_DISK` adds original-editor create/save/compile/run and fresh-VM persistence. `port-hyperc.native.ps1`: MSVC, file-backed card, real PS/2/NMI/LED compile/run. No distributed compiler assets or hardware claim. |
 | Versioned TTS brief, entry validation and PCM checks | Implemented | Bounded guest calls, PRG/WAV/reports and positive/negative tooling fixtures; human listening/hardware checks remain separate. |
 | `asm6502` assembler + encoding tests | Shipped | dual-use; `asm6502.test.mjs`. |
 | Source listing metadata | Shipped | Each emitted record reports PC, bytes, source line, and instruction/data kind for browser debugging; covered by `asm6502.test.mjs`. |

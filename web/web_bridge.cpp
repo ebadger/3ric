@@ -362,11 +362,14 @@ public:
     // --- keyboard ----------------------------------------------------------
 
     // Apple-II monitor/BASIC input: make $C000 read back ascii|0x80 (strobe set)
-    // until the program touches $C010. Uppercased to match the host + BASIC.
+    // until the program touches $C010. Legacy monitor/BASIC input is uppercase.
     void keyDown(int ascii)
     {
-        _vm->WriteData(0xC000, (uint8_t)(0x80 | toupper(ascii & 0x7F)));
+        const int byte = ascii & 0x7F;
+        _vm->WriteData(0xC000, (uint8_t)(0x80 | (_keyboardCaseSensitive ? byte : toupper(byte))));
     }
+
+    void setKeyboardCaseSensitive(bool enabled) { _keyboardCaseSensitive = enabled; }
 
     // --- SNES gamepads ------------------------------------------------------
 
@@ -641,6 +644,7 @@ private:
     }
 
     VM*                   _vm = nullptr;
+    bool                  _keyboardCaseSensitive = false;
     std::string           _out;
     std::vector<uint32_t> _argb;     // 0xAARRGGBB working buffer (host format)
     std::vector<uint8_t>  _rgba;     // RGBA8888 for canvas ImageData
@@ -692,6 +696,7 @@ EMSCRIPTEN_BINDINGS(badger6502)
         .function("disableAudio", &WebVM::disableAudio)
         .function("drainAudio",   &WebVM::drainAudio)
         .function("keyDown",      &WebVM::keyDown)
+        .function("setKeyboardCaseSensitive", &WebVM::setKeyboardCaseSensitive)
         .function("setGamepadState", &WebVM::setGamepadState)
         .function("poke",         &WebVM::poke)
         .function("peek",         &WebVM::peek)
