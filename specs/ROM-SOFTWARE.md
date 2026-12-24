@@ -86,6 +86,20 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
     Physical-board operation, landing, mission completion and saved progress
     remain unverified. See
   [`docs/porting-logs/halley-project.md`](../docs/porting-logs/halley-project.md).
+- **Music Construction Set (1985, Dr. Encinitas edition):** `CD MCS`, then
+  `BRUN MCS0800.PRG 0800` starts the supplied editor with keyboard pointing and
+  slot-4 Mockingboard sound. The local converter captures the editor at its
+  post-setup handoff. The 65C02 resumes with BASIC off and upper ROM visible.
+  Keyboard input drives the original hi-res editor; Return acts as the button.
+  The original six-voice driver writes both AYs via `$C400/$C480`, with tone
+  periods and VIA timer scaled to 3RIC. The ROM IRQ dispatches via `$03FE`.
+  `CAT`, `LOAD` and `SAVE` use the application's paired score and `.OBJ` files
+  inside the writable `SONGS.DSK` in the current FAT32 folder. At startup map
+  all 280 SD sectors through the ROM FAT chain; replace `$BD00` disk I/O with
+  checked 256-byte transfers, preserving the opposite half on writes. Reject
+  unsupported ROM SD/FAT32 code, invalid or reserved cluster links, missing,
+  read-only or wrong volumes and format; never overwrite an existing output folder.
+  The source disk and generated files stay local. No VM or firmware changes.
 - **Archon compatibility experiment:** an image-specific, disk-only adapter for the
   owner-supplied WOZ2 with SHA-256
   `a7722abdfc42ef7372b5183283b6f55464c3817b1c855256186cb5c30e600c8d`.
@@ -1101,6 +1115,7 @@ audio`; the program separately writes its editor and playhead into text video RA
 
 | Item | Status | Notes |
 |------|--------|-------|
+| Music Construction Set '85 | Experimental / emulator-verified | [Conversion and controls](../docs/porting-logs/music-construction-set.md). Keyboard, dual AY, catalog, editing, save and replay across reset. No physical-board or printer verification. |
 | 3RIC Talks v1 challenge contract | Implemented; no engines yet | Original dual-AY TTS, bank-aware RAM rules, reusable ABI and separate source/PR submissions. No speech or hardware result claimed. |
 | System ROM (monitor / DOS shell / FAT32) | Shipped | `badger6502.bin`; boots to monitor. |
 | Microsoft BASIC | Shipped | `$9000–$BFFF`; not Applesoft (known gap). |
