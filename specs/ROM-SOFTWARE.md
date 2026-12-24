@@ -1023,6 +1023,30 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
   The WinUI host copies `data\sd.001` into its local data folder once and keeps that copy:
   delete it there to get the new card (`emulator/Data/sd-card/README.md`).
 
+- **Teach Yourself Essentials of Accounting SD port:** `CD ACCT`, then
+  `BRUN ACCT0800.PRG 0800`. Run the supplied ACCY engine at `$0D80`, not ProDOS,
+  BASIC.SYSTEM or an Apple ROM. Keep its question interpreter, grading, editable
+  answers, feedback, menu and navigation. The menu's quit path returns to ROM DOS.
+  - The engine's file request selects a unique name in the current FAT32 folder.
+    Replace ProDOS and auxiliary memory with read-only ROM FAT32 calls, a menu cache
+    and 256-byte question windows. Leave upper ROM and keyboard interrupts visible;
+    disable the BASIC overlay for the question buffer and logical display. Report
+    missing or wrong-sized course files rather than interpreting stale data.
+    The adapter at `$2300` checks the first eight bytes of ROM routines `$ECEA`,
+    `$E9A0`, `$E7B4`, `$EB69`, `$EDBC` and `$F146`, plus the NMI banking proxy
+    `$F1BB-$F1CD`. Report mismatches via monitor `COUT1`, without calling DOS.
+    Bound file diagnostics to the five-character course names and distinguish
+    invalid script pages from file errors. Copy pages from the current question file
+    (`$4000-$B1FF`) to `$2000`. Supplemental screens and key points use `$3000`,
+    MENU `$B200-$B4FF`, and the logical screen and view tables `$B500-$BFFF`.
+    As with other ports, use a trusted card: equal-sized substitutions are not detected.
+  - Map 80-column output, cursor and highlights into a logical 80x24 buffer. At
+    input, show wrapped text on the native 40-column screen, with Up/Down to scroll
+    and Tab to see either half of the original layout (e.g. financial tables).
+    Fold lowercase for the 3RIC font. The printed exhibits and post-tests are
+    separate from the software. No progress file or changes to ROM, VM, web,
+    platform reference, bundled SD card or hardware.
+
 ## Behaviour / Rules
 
 - **Known limitation — no Applesoft.** The `$E000` BASIC is generic Microsoft BASIC (prompts
@@ -1050,6 +1074,10 @@ For Matrix Rain:
 LFSR/column timers → glyph history and clipped hi-res cell writes → existing native/WASM
 artifact-color renderer → display`; quitting selects text mode and executes ROM `HOME`
 then `BRK`.
+
+For Accounting: `$C000/$C010 -> view controls or ACCY answer/menu logic ->
+course filename -> ROM FAT32/SPI read -> lesson window -> ACCY layout and
+grading -> 80-column buffer -> $0400 text page -> native/WASM display`.
 
 For Bouncing Ball:
 `gallery source / raw PRG / bootable WOZ -> $0800 program -> gravity + rotation ->
@@ -1128,6 +1156,7 @@ audio`; the program separately writes its editor and playhead into text video RA
 | Lemonade Stand PRG | Experimental / emulator-verified | `codegen/tools/port-lemonade.test.mjs` checks the retokenizer. With `LEMONADE_DSK`, the owner disk plays through the lo-res title, one player and the first day's sales (`GLASSES SOLD`). A full season, the thunderstorm and the physical board are open. The speaker is about 1.54x the Apple II pitch; the ROM `FMULT` bug is unpatched. See [`docs/porting-logs/lemonade-stand.md`](../docs/porting-logs/lemonade-stand.md). |
 | Defender PRG | Experimental / emulator-verified | `codegen/tools/port-defender.test.mjs` assembles the loader and checks the patch sites. With `DEFENDER_DSK`, the original disk draws the hires title, paces the attract poll, starts a wave on Return, climbs on A, and faces left and fires from the pad. A finished wave, the re-enabled paddle path and the physical board are open. Speaker clicks stay at the 3RIC clock. See [`docs/porting-logs/defender.md`](../docs/porting-logs/defender.md). |
 | Shamus SD-card port | Experimental / emulator-verified | `codegen/tools/port-shamus.test.mjs` drives the real loader on the ROM DOS with a synthetic card (game at `$0A00`, trampoline `JSR`, monitor page, vectors, zero page from bank 2, `$9600` from bank 1, and a wrong snapshot refused). With `SHAMUS_DISK`, the original disk resumes at `$8234`, reaches the difficulty menu and draws room 0. A cleared room, the paddles and the physical board are open; requires contiguous files and the current ROM's SD routines. The game runs at the 3RIC clock. See [`docs/porting-logs/shamus.md`](../docs/porting-logs/shamus.md). |
+| Teach Yourself Essentials of Accounting | Experimental / emulator-verified | `port-accounting.test.mjs` with `ACCT_DISKS` covers the original title, wrong and corrected answers, editing, Back, menu jumps, a balance sheet, Quit and `DIR`. A separate pass advances through parts 1-10 to the last review with Escape to skip answers; not all answers or the physical board have been tested. |
 | 6502 program library | Ongoing | `codegen/programs/`, `emulator/AICodeGen/` (games/demos). |
 | Bouncing Ball | Implemented / cycle-guarded | 5,376-byte standalone image; 419,704 mean / 438,580 worst cycles over 128 pixel-identical frames, an 11.47x mean speedup over PR #58 and 14% faster than the first optimized version. `codegen/tools/bouncing-ball.test.mjs` covers motion/page history, all signed-byte products, 4,096 independent angle pairs, 512 independent complete rasters, every restore alignment, extreme positions, memory boundaries, keyboard exit, and ROM WOZ boot. |
 | 3RIC Groovebox | Shipped | Six-voice, 16-step Mockingboard sequencer; gamepad/keyboard editing and timer-driven stereo sound. `codegen/tools/groovebox.test.mjs` covers real stereo PCM, all controls, fractional tempo, clean exit, and a dense-step/input deadline below 6,556 cycles. |
