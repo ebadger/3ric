@@ -60,6 +60,7 @@ $node = "C:\Users\ebadger\emsdk\node\22.16.0_64bit\bin\node.exe"
 & $node web/test_audio_worklet.cjs       # prebuffer + bounded PCM queue
 & $node web/test_mockingboard.cjs        # slot-4 mirrors, stereo PCM, 3RIC clock, VIA IRQ
 & $node web/test_system_speaker.cjs     # $C030 read/write toggles + mixed speaker/AY PCM
+& $node codegen\tools\patch-karateka.test.mjs # original soundtrack; --disk <owner.dsk> adds game checks
 & $node web/test_gamepad.cjs             # browser mapping, VIA serial pads, ROM tables
 & $node codegen\tools\groovebox.test.mjs  # sequencer, real AY audio, gamepad editing, timing
 & $node codegen\tools\spacewar.test.mjs   # STAR DUEL gravity, wrap, shots, collisions, pads
@@ -112,6 +113,7 @@ secrets. Nothing to configure and nothing to commit. (The only "secret" is the s
 | `web/serve.ps1` | Local static server for the browser build (port 8011). |
 | `codegen/tools/run6502.mjs` | Assemble → run → check a 6502 program; emit a card-ready `.PRG`. |
 | `codegen/tools/gen_platform_ref.mjs` | Regenerate `codegen/platform/platform-ref.*` from `vm.h` + `badger6502.dbg`. |
+| `codegen/tools/patch-karateka.mjs` | Add an original slot-4 Mockingboard score to the exact owner-supplied Karateka DSK; emit a separate local DSK or WOZ. |
 
 ## Current state / known gaps
 
@@ -219,6 +221,15 @@ secrets. Nothing to configure and nothing to commit. (The only "secret" is the s
   `codegen\tools\patch-archon.mjs` creates a separate local WOZ without changing the
   ROM or VM. Native PS/2/LED and WASM board/combat checks pass; hardware confirmation
   remains open. See [`docs/porting-logs/archon.md`](../docs/porting-logs/archon.md).
+- **Karateka soundtrack:** `codegen\tools\patch-karateka.mjs` adds an original six-voice,
+  16-bar Mockingboard gameplay score at the owner's requested half tempo (about 48 BPM),
+  without changing pitch, replacing the speaker effects or changing
+  the ROM/VM. The exact-image patch emits a separate local DSK or WOZ; no game assets
+  are published. Use **Insert .woz...**, native 1x, Space to start, and K for keyboard
+  controls. Later loads retain the selected J/K input mode instead of resetting it.
+  Escape and the three Control-S sound modes are preserved. Actual WASM
+  movement/contact-combat, stereo sound, restart and an assisted building-entry run are covered; full playthrough
+  and physical-board approval remain open. See [`codegen/README.md`](../codegen/README.md).
 - **Ultima V (SD-card port, experimental):** `node codegen\tools\port-ultima5.mjs <disks> <out>`
   converts the owner's eight ProDOS disk sides into a `U5\` folder; copy it to the
   card, then `CD U5` and `BRUN U5.PRG 0800`. Game data stays local. A shim replaces
@@ -347,7 +358,9 @@ secrets. Nothing to configure and nothing to commit. (The only "secret" is the s
   resets the card's interface at every power-on; the native hosts' Reset does not
   (recorded in `EMULATOR.md`; not changed for warm resets).
 - **CI:** `deploy-pages.yml` rebuilds and publishes to GitHub Pages on every push to `main`
-  that touches the emulator/web/codegen sources it lists.
+  that touches the emulator/web/codegen sources it lists. Existing PR and Pages builds
+  also run the asset-free Karateka player/cadence checks; the local pre-push gate runs
+  them when WASM is present. Owner-disk gameplay checks remain manual.
 - **Usage analytics:** every staged page loads a privacy-first, cookieless **GoatCounter**
   counter (`//gc.zgo.at/count.js` → `https://3ric.goatcounter.com/count`); no cookies, no PII,
   no server, and the site is unaffected if it is blocked. Totals live on the owner dashboard at
