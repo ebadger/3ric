@@ -68,7 +68,7 @@ $node = "C:\Users\ebadger\emsdk\node\22.16.0_64bit\bin\node.exe"
 & $node web/test_debugger.cjs            # breakpoints, stepping, source map, ROM debug lookup
 & $node web/test_sd.cjs                  # shipped SD card: mount at reset, DIR, BSAVE/BLOAD/DEL, BRUN Dirt Bike to its title
 & $node codegen/tools/make-sd-card.test.mjs # the card = Dirt Bike release + converter patches + committed glue (DIRTBIKE_DSK = byte-for-byte rebuild)
-& $node web/test_disk.cjs                # boot a WOZ floppy via C600G into a hi-res title
+& $node web/test_disk.cjs                # real browser cold boot -> MON -> C600G, with/without SD
 & $node web/test_woz_download.cjs        # Disk II boots, overlap-safe images through 34,560 bytes, size guards
 & $node codegen\tools\msbasic-woz.test.mjs # disk-booted MS-BASIC on scrubbed overlay RAM, NMI coexistence, ROM guard
 & $node codegen\tools\msbasic-prg.test.mjs # BASIC.PRG via BRUN on the ROM DOS: SD LOAD/SAVE, errors, ROM guard
@@ -206,6 +206,17 @@ secrets. Nothing to configure and nothing to commit. (The only "secret" is the s
 - **Disk gap:** DOS 3.3 / Quick-DOS and games that chain through an Applesoft auto-run
   greeting don't run — this clone's `$E000` BASIC is generic Microsoft BASIC, not Applesoft.
   Self-booting machine-code disks work.
+- **The Halley Project:** the conversion-only image is superseded after an owner
+  report of white horizontal bands and a hyperspace lockup on physical 3RIC.
+  `codegen\tools\patch-halley.mjs` makes five guarded disk-side edits: remove
+  unsupported Apple IIe `$C019` waits and refresh SNES input during hyperspace.
+  The ROM and VM are unchanged. Native/WASM hyperspace and controller exit work
+  with `$C019` forced high; the reported white bands remain unresolved.
+  Browser **Boot Disk** / **Insert .woz** suspend debugger breakpoints during
+  ROM initialization before queuing `MON` and `C600G`, avoiding a discarded
+  first key or a DOS `EH?` response. The game stays local; this candidate needs
+  physical-board confirmation and is not a full-playthrough result. See
+  [`docs/porting-logs/halley-project.md`](../docs/porting-logs/halley-project.md).
 - **MS-BASIC for 3RIC DOS:** `node codegen\tools\msbasic-prg.mjs codegen\out\BASIC.PRG`
   writes a local `BASIC.PRG` (it contains the ROM's Microsoft BASIC; see `NOTICE`). Copy it
   to the SD card; at the shell `CD` to the folder for your programs, then
