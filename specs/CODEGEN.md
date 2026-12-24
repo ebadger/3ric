@@ -26,6 +26,7 @@ graphics / registers → produce a `.PRG` that also `BRUN`s on real hardware.
 | `gen_platform_ref.mjs` | Regenerates `platform/platform-ref.{md,json}` from `vm.h` + `badger6502.dbg`. |
 | `patch-archon.mjs` | Exact-image local WOZ compatibility patcher; see `ROM-SOFTWARE.md`. Contains only adapter code and guarded replacements, never downloads game assets, and refuses input overwrite or fingerprint/sector validation failure. |
 | `patch-halley.mjs` | Exact-image local DSK-to-WOZ compatibility patcher; see `ROM-SOFTWARE.md`. Removes unsupported vertical-blank polling and restores full input sampling in hyperspace, with fingerprint/preimage guards and exclusive output creation. |
+| `patch-popeye.mjs` | Exact-image local DOS-order-to-WOZ port; replaces the Applesoft/DOS supervisor with assembled 65C02 code while loading the owner's original game files from disk. Rejects disk/ROM mismatches and existing outputs; never downloads or distributes game assets. |
 | `port-ultima5.mjs` | Converts the eight Ultima V ProDOS disk sides into a micro-SD `U5/` folder (`U5.PRG` + one folder per disk, with repacked `SONGnn` music files); see `ROM-SOFTWARE.md`. Uses `ultima5/prodos.mjs` (read-only ProDOS reader), `ultima5/music.mjs` (repacks and losslessly compresses the 128K edition's songs - duration re-encoding, phrase subroutines, a replay check against the original - and derives the player's tables from the user's `MUDR`) and, for tests, `ultima5/fat32.mjs` (builds a sparse FAT32 card for the WASM SD mock; options for larger clusters, fragmented files and FAT entries with the reserved bits set). Game data never enters the repository. |
 | `port-sevencities.mjs` | Converts the Seven Cities of Gold program and map disk images into a micro-SD `7CITIES/` folder (`7CITIES.PRG`, `GAME.BIN`, `PROGRAM.DSK`, `MAP.DSK`); see `ROM-SOFTWARE.md`. Reproduces the boot loader's decryption and the game's relocation, applies byte-guarded patches, and refuses an existing output folder. Game data never enters the repository. |
 | `port-ultima1.mjs` | Converts the Ultima I ProDOS disk (`/U1`) into a micro-SD `U1/` folder: `U1.PRG` (loader + ProDOS stand-in + SNES pad glue from `codegen/patches/ultima1/`) and every game file under an 8-character key, plus a zero-filled `U1VARS` save (kept if one already exists); see `ROM-SOFTWARE.md`. Reuses `ultima5/prodos.mjs` and, for tests, `ultima5/fat32.mjs`. Game data never enters the repository. |
@@ -116,6 +117,17 @@ screen (decode `$0400`, 40×24 interleaved), graphics (`renderFrame()` RGBA), CP
   `buildWozFromDsk` encodes it. Optional owner-image integration must verify all
   560 decoded sector payloads against those exact edits and exercise hyperspace;
   a title or ordinary-flight screenshot is not sufficient acceptance.
+- Popeye conversion validates DOS catalog/track-sector lists and binary-file bounds,
+  reserves the replaced DOS boot area for its own loader/control code, and uses
+  `wozgen.mjs` for standard DOS-order sector encoding. Game-file sector contents
+  remain unchanged unless an explicit, checked compatibility edit is required.
+  Synthetic tests run without the game; integration requires an explicit local
+  source disk and must report a skip rather than claim gameplay coverage otherwise.
+  Native integration must also cover delayed Start after the title motor has
+  fully stopped. Timestamp actual guest disk accesses: each stopped-to-running
+  restart must precede the first head-phase access by at least 1,573,438 cycles,
+  include data-latch reads during spin-up, and avoid repeated motor-on commands
+  while loading. Exercise those invariants again on later level loads.
 - **AI-contributor path.** The codegen guide is exposed for external AI tools: `web/llms.txt`
   (published at the site root, owned by `WEB-CLIENT.md`) is the machine-readable entry point
   that links `prompt-system.md` + `platform-ref.md`, and `prompt-system.md` closes the loop to
@@ -148,6 +160,7 @@ breakpoints and current-PC highlighting.
 | `gen_platform_ref` platform reference | Shipped | from `vm.h` + `badger6502.dbg`. |
 | Archon local WOZ patching | Experimental / emulator-verified | `patch-archon.test.mjs` covers synthetic editor fixtures and optional owner-supplied-disk gameplay; `patch-archon.test.ps1` covers native PS/2 timing and LED commands. Both game images stay outside the repository. |
 | Halley Project local DSK patching | Experimental / emulator-verified | `patch-halley.test.mjs --dsk <original.dsk>` checks all 560 sectors, exclusive output, original failure reproductions, unchanged ordinary-flight frames and repeated hyperspace/exit controls with high `$C019`. Without the private image, integration is explicitly skipped. No game assets or new emulator behavior. |
+| Popeye local disk conversion | Experimental / emulator-verified | `patch-popeye.test.mjs` covers synthetic DOS fixtures and optional actual-disk gameplay/lifecycle; `patch-popeye.test.ps1` covers native PS/2, delayed Start and timed motor restarts on three levels. Revised disk awaits physical retry; original and converted images stay local. |
 | Ultima V SD-card converter | Experimental / emulator-verified | `port-ultima5.test.mjs` covers the ProDOS reader, the guarded patches (keyboard and 46 music sites), the full shim on the ROM FAT32 routines with synthetic volumes, SNES pads, a synthetic two-region song played end to end, the song packer and the stale-folder check;
  `U5_DISKS` adds an original-disk title boot with the music timer running.
  `port-ultima5.native.ps1` builds the VM with MSVC and checks the resident's PS/2 fast path against real keyboard frames, Caps Lock LED exchanges and a stop-bit strobe collision. |

@@ -219,6 +219,20 @@ secrets. Nothing to configure and nothing to commit. (The only "secret" is the s
   `codegen\tools\patch-archon.mjs` creates a separate local WOZ without changing the
   ROM or VM. Native PS/2/LED and WASM board/combat checks pass; hardware confirmation
   remains open. See [`docs/porting-logs/archon.md`](../docs/porting-logs/archon.md).
+- **Popeye disk-only port:** `codegen\tools\patch-popeye.mjs` converts the exact
+  owner-supplied `PopEye.do` into a separate local WOZ. An original 65C02 supervisor
+  replaces its Applesoft/DOS lifecycle; the supplied graphics/gameplay and slot-4
+  sound remain. WASM checks cover all three disk-loaded levels, keyboard/SNES
+  controls, death/restart, high score and monitor exit; native checks cover real
+  PS/2 input. The initial candidate physically boots to title/music but stalls
+  after Start on the Pico interface. The revised `popeye-3ric-spinup.woz`
+  waits and clocks the disk motor before seeking; actual-image native/WASM
+  checks and timed-restart regressions pass, with a board retry still pending.
+  No ROM, Pico firmware or emulator change is required.
+  Owner-retained limitations: short SNES latch timing may affect physical pads;
+  integration does not yet reach the difficulty floor. Prefer keyboard for the
+  initial board trial.
+  See [`docs/porting-logs/popeye.md`](../docs/porting-logs/popeye.md).
 - **Ultima V (SD-card port, experimental):** `node codegen\tools\port-ultima5.mjs <disks> <out>`
   converts the owner's eight ProDOS disk sides into a `U5\` folder; copy it to the
   card, then `CD U5` and `BRUN U5.PRG 0800`. Game data stays local. A shim replaces

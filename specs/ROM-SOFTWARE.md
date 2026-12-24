@@ -122,6 +122,70 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
     board or complete-playthrough certification. The implementation is an
     emulator-verified hardware-trial candidate; commands, fingerprints, coverage and
     remaining limits are recorded in [`docs/porting-logs/archon.md`](../docs/porting-logs/archon.md).
+- **Popeye disk-only port:** the owner-supplied 143,360-byte DOS-order disk has
+  SHA-256 `cf399cc69ea391774ea64057975b6402978569332e23951721fb1d618fe3366c`.
+  Its Applesoft programs supervise a separate machine-code game engine. A local
+  conversion replaces that BASIC/DOS control layer with original 65C02 code;
+  it does not add Applesoft to the machine or replace the game's engine/assets.
+  - **Lifecycle:** retain the supplied title, three playfields, animation engine,
+    scoring, lives, increasing difficulty, level cycling and game-over/restart flow.
+    Load the original binary files from the generated floppy through the real
+    Disk II interface, including later levels; a host-loaded first-level snapshot
+    is not the deliverable.
+  - **Machine:** keep upper ROM and its input/NMI handler visible, disable the
+    lower BASIC overlay while using game RAM, and preserve system state at
+    `$C800-$CFFF`. Adapt input to the real keyboard and onboard SNES interface;
+    use the supplied fixed-slot-4 Mockingboard sound path without probing the input VIA.
+    The ROM, VM, bridge, platform reference and hardware decode remain unchanged.
+    The supervisor occupies `$A000-$AEFF`; the bootstrap/callback uses `$0800`,
+    a sector buffer uses `$0900`, and the original binaries retain `$1300-$152C`
+    and `$1F70-$95FF`. File loading uses zero page `$06-$0B` without discarding
+    the game's score/counters at `$E0-$FF`.
+  - **Disk restart:** after the title or gameplay has stopped the disk motor,
+    restart it once and wait at least 1,573,438 CPU cycles before changing any
+    head phase. During that wait, periodically read the Disk II data latch so
+    the Pico interface advances its motor-start clock even before `IsRunning()`
+    becomes true. Once started, keep the motor enabled across a file/level
+    load rather than reissuing motor-on for each sector. The boot PROM has
+    already started the motor when the supervisor first gains control.
+    This works around the existing Pico's deferred head-settlement scheduling;
+    it does not change the firmware or emulator device model.
+  - **Compatibility edits:** each engine's paddle routine becomes digital axes,
+    its fire read polls actual SNES pins and keyboard input, and its Applesoft
+    random-byte calls use an original 16-bit LFSR. The original title music
+    driver is polled through its real VIA timer with IRQ masked, rather than
+    assuming Apple's IRQ stack convention. No pitch/clock correction is claimed.
+    D-pad moves, B/A/X punches, Start advances title/restart; WASD/arrows latch
+    movement, X stops, Space punches, Q/Esc returns to the monitor. Releasing a
+    controller stops it; opposite directions cancel. Keyboard has no host key-up
+    dependency, so the explicit stop key is intentional. The adapter masks unused
+    paddle-timer interrupts while running and restores the prior VIA interrupt
+    enables on exit.
+    This port selects the disk's Mockingboard game variant; absent sound hardware
+    is silent, not automatically switched to the separate speaker-only variant.
+    **Known candidate limitation:** the SNES latch is only eight CPU cycles
+    (about 5.1 microseconds), shorter than the documented 12-microsecond sequence,
+    with no deliberate post-latch delay. Emulator edge-only scans do not establish
+    physical-pad reliability. The owner deferred this timing correction.
+  - **Delivery:** validate the exact source disk and canonical ROM fingerprints,
+    generate a separate bootable WOZ2, and refuse existing output paths. The
+    source disk, extracted assets and playable derivative remain local; only
+    original adapter code, guarded conversion logic and tests belong in Git.
+    DOS-order sectors have no original flux/bitstream layout to preserve.
+  - **Acceptance:** cold-boot the generated disk, exercise actual gameplay input,
+    sound and all three level loads, and cover death/restart and input release
+    in the unchanged native/WASM core. Distinguish controlled lifecycle fixtures
+    from an unassisted playthrough; physical-board approval requires owner testing.
+    Artifact fingerprints, controls and executed coverage are recorded in
+    [`docs/porting-logs/popeye.md`](../docs/porting-logs/popeye.md).
+    Difficulty-floor coverage is also owner-deferred: current integration
+    reaches 30, not 1, and does not assert the applied engine byte `$FB`.
+    **2026-10-08 hardware report:** the original candidate reaches the title
+    and plays Mockingboard music on the board, but Start stops music and leaves
+    `LOADING POPEYE - RELEASE KEYS` indefinitely on the Pico disk interface.
+    The separate `popeye-3ric-spinup.woz` correction passes native/WASM
+    checks, including timed motor restarts, but still needs a board retry;
+    emulator-only results do not supersede that physical failure.
 - **Ultima V SD-card port:** `codegen/tools/port-ultima5.mjs` converts the eight
   owner-supplied ProDOS disk sides into a `U5/` folder for the micro-SD card
   (`CD U5`, `BRUN U5.PRG 0800`). The game data stays local; the repository holds
@@ -1108,6 +1172,7 @@ audio`; the program separately writes its editor and playhead into text video RA
 | Disk II boot PROM | Shipped | `$C600`; boots self-booting WOZ images. |
 | The Halley Project | Revised disk candidate / emulator-verified | Five guarded edits remove unsupported `$C019` waits and restore full hyperspace input. Native PS/2/SNES and repeated WASM hyperspace/exit checks pass; the revised disk still needs physical confirmation, and white horizontal bands remain an open hardware report. |
 | Archon disk-only compatibility adapter | Experimental / emulator-verified | Exact-image patcher; actual disk boot, options, keyboard and two-pad board/combat input, runtime mismatch guards, and native PS/2/LED/register/bank checks. Physical board and full-playthrough approval remain open; see the porting log. |
+| Popeye disk-only control-layer port | Experimental / hardware retry pending | Initial image physically stalls after title; separate motor-spin-up candidate passes actual WOZ boot, three levels, keyboard/SNES controls, PCM, lifecycle and native PS/2/timed-restart checks. Revised physical-board and full-playthrough approval remain open. |
 | Ultima V SD-card port | Experimental / emulator-verified | `codegen/tools/port-ultima5.test.mjs` drives the real loader/resident/shim on the ROM DOS with synthetic volumes (and boots the original disks to the title with `U5_DISKS`); `port-ultima5.native.ps1` decodes real PS/2 frames at 94-160-cycle periods with language-card RAM mapped, including Caps Lock LED exchanges and a `$C010` strobe on a stop-bit edge. The suite also plays a synthetic two-region song end to end (on-demand `SONG01` load, timer-IRQ ticks in bank 2, pause/load/resume, reload after a block read), tests the song packer (phrase subroutines, two-region layout, replay check) and the stale-folder check, and checks the 46 music-site patches; a session-only py65 harness matched the player to the reverse-engineered driver per tick for all 15 songs. Manual WASM play covered creation, save, overworld, combat, towne entry, pad-only menu/walking/Ztats, and music (title theme at the title, huts song on *Journey Onward*, on-demand song switches). Board: running after the PS/2 fix; pads and music not yet tried on the board. Dialogue, dungeons and endgame are open; block reads cost ~1.7 M cycles. |
 | Seven Cities of Gold SD-card port | Experimental / emulator-verified | `codegen/tools/port-sevencities.test.mjs` runs the real loader, resident and both shim copies on the ROM DOS/SD emulation with synthetic disks at 512-byte and 4 KB clusters, plus missing/fragmented/ROM refusals (`SEVENCITIES_DISKS` adds an original-disk boot to the title); `port-ultima5.native.ps1 -Resident codegen\patches\sevencities\resident.s` passes the native PS/2 checks. Scripted WASM play: menus, sailing, landing, natives; World Maker created a world that then played. A save at the Pub, resume, and the physical board are open; requires contiguous files and the current ROM's SD routines. |
 | Ultima I SD-card port | Experimental / emulator-verified | `codegen/tools/port-ultima1.test.mjs` drives the real loader and ProDOS stand-in through the ROM DOS with synthetic files (file info, open/read with marks and EOF, write/read-back, every error path, registers, zero page, NMI) and the SNES pad glue (all 12 buttons, both controllers, one key per press with overlapping buttons, D-pad repeat gated on the game's buffer, keyboard priority including a key decoded mid-scan); `codegen/tools/port-ultima1.native.ps1` clocks real PS/2 frames (94/120/160-cycle bits, Caps Lock LED exchange) while the glue scans, with hundreds of keyboard NMIs landing inside scans, and fails the earlier `PTRIG` version; with `U1_DISK` it plays the original disk through intro, character creation and save, continue, quick-save and Lord British's castle (entered with the pad's B) and checks the stand-in and pad glue stayed intact. Manual WASM play also covered a town, overworld combat and the Dungeon of Doubt (entered and walked with the pad). Space flight, the time machine and the endgame are unverified; the owner's first SD-card run loaded the game and went through character creation (saving, play and the pads not yet confirmed outside the emulator); ROM DOS command failures are not detected (card contents trusted); loads cost ~0.45 s/KB. |
