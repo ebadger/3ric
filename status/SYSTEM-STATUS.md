@@ -5,7 +5,7 @@
 > no status. Move historical detail to `status/CHANGELOG.md` and deep runbooks to
 > `docs/runbooks/`.
 
-_Last updated: 2026-10-22 — ebadger (via Copilot): Dirt Bike is the SD card; `?brun=` link_
+_Last updated: 2026-12-23 — ebadger (via Copilot): local Lazer Pascal SD workspace_
 
 ---
 
@@ -81,7 +81,17 @@ pwsh codegen\tools\port-ultima1.native.ps1  # Ultima I pad glue: real PS/2 frame
 & $node codegen\tools\port-wizardry1.test.mjs # Wizardry I block driver on ROM DOS + SD, 3 cluster layouts (WIZ1_DISKS = real disks)
 pwsh codegen\tools\port-wizardry1.native.ps1  # Wizardry I resident through the native PS/2 harness (MSVC)
 & $node codegen\tools\port-dirtbike.test.mjs  # Dirt Bike SD files, pads, Apple II speed on ROM DOS (DIRTBIKE_DSK = real disk)
+& $node codegen\tools\port-lazerpascal.test.mjs # Pascal disk adapter; LAZER_DISKS="disk1;disk2" adds author/compile/run and cold-restart acceptance
 ```
+
+**Lazer Pascal (local supplied disks):** run
+`node codegen\tools\port-lazerpascal.mjs <disk1.dsk.gz> <disk2.dsk.gz> <existing-output-directory>`,
+copy the generated `PASCAL` folder to a FAT32 card, then `CD PASCAL` and
+`BRUN LAZR0800.PRG 0800`. Use `ED`, `PC HELLO.P` and `PRUN P.OUT` inside ANIX;
+`EXIT` returns to DOS. Sources/P-code are saved inside `WORK.DSK`, not as separate
+FAT32 files. Back it up. Browser edits do not survive a page reload (no SD export UI).
+WASM author/save/compile/run/cold-restart acceptance passes; native-host and board
+trials remain open. See [the porting log](../docs/porting-logs/lazer-pascal.md).
 
 C++ CPU unit tests (`emulator/Badger6502VMTest`, MSTest): **Test → Run All Tests** in
 Visual Studio. Expected: a booted ROM sits at the monitor `*` prompt; the smoke tests all

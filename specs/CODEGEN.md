@@ -45,6 +45,7 @@ graphics / registers → produce a `.PRG` that also `BRUN`s on real hardware.
 | `port-lemonade.mjs` | Converts the Lemonade Stand DOS 3.3 disk into `LEMONADE.PRG` (`BRUN LEMONADE.PRG 0800`); see `ROM-SOFTWARE.md`. Retokenizes the Applesoft program for the ROM BASIC, rewrites lo-res and monitor calls, and refuses any other disk hash. Game data never enters the repository. |
 | `port-defender.mjs` | Converts the Defender DOS 3.3 disk into `DEFENDER.PRG` (`BRUN DEFENDER.PRG 0800`); see `ROM-SOFTWARE.md`. Replaces the keyboard poll and the fire hook, and paces the attract loop and gameplay slices. Game data never enters the repository. |
 | `port-shamus.mjs` | Converts the Shamus DOS 3.3 disk into a micro-SD `SHAMUS/` folder (`SHAM0800.PRG`, `SNAP.BIN`, `GAME.BIN`); see `ROM-SOFTWARE.md`. Loads the language-card snapshot and the game, and records the bank around the copy. Game data never enters the repository. |
+| `port-lazerpascal.mjs` | Converts the two locally supplied Lazer Pascal disks (raw/gzip) into `PASCAL/LAZR0800.PRG`, `WORK.DSK` and `REF.DSK`. Retains the ANIX editor/file manager and the real 48K compiler/interpreter over writable SD disk images; see `ROM-SOFTWARE.md`. Refuses unknown input revisions and an existing destination. Supplied software stays local. |
 | `wozedit.mjs` | Node-only checked WOZ2 sector reading/editing, reusing the dual-use `wozgen.mjs` CRC and 6-and-2 codec. Preserves non-edited bitstream and metadata bytes. |
 
 **Platform reference (`codegen/platform/`)** — the generator's machine/human contract:
@@ -141,6 +142,7 @@ breakpoints and current-PC highlighting.
 
 | Item | Status | Notes |
 |------|--------|-------|
+| Lazer Pascal SD workspace | Experimental / emulator-verified | Original editor/compiler/interpreter; real-ROM SD read/write and refusal fixtures, editor-created source, compiler diagnostics, function/loop results, and source/P-code persistence after cold restart. `LAZER_DISKS` enables supplied-disk acceptance; see `ROM-SOFTWARE.md` and the porting log. |
 | Versioned TTS brief, entry validation and PCM checks | Implemented | Bounded guest calls, PRG/WAV/reports and positive/negative tooling fixtures; human listening/hardware checks remain separate. |
 | `asm6502` assembler + encoding tests | Shipped | dual-use; `asm6502.test.mjs`. |
 | Source listing metadata | Shipped | Each emitted record reports PC, bytes, source line, and instruction/data kind for browser debugging; covered by `asm6502.test.mjs`. |
