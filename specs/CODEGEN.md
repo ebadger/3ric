@@ -45,7 +45,8 @@ graphics / registers → produce a `.PRG` that also `BRUN`s on real hardware.
 | `port-lemonade.mjs` | Converts the Lemonade Stand DOS 3.3 disk into `LEMONADE.PRG` (`BRUN LEMONADE.PRG 0800`); see `ROM-SOFTWARE.md`. Retokenizes the Applesoft program for the ROM BASIC, rewrites lo-res and monitor calls, and refuses any other disk hash. Game data never enters the repository. |
 | `port-defender.mjs` | Converts the Defender DOS 3.3 disk into `DEFENDER.PRG` (`BRUN DEFENDER.PRG 0800`); see `ROM-SOFTWARE.md`. Replaces the keyboard poll and the fire hook, and paces the attract loop and gameplay slices. Game data never enters the repository. |
 | `port-shamus.mjs` | Converts the Shamus DOS 3.3 disk into a micro-SD `SHAMUS/` folder (`SHAM0800.PRG`, `SNAP.BIN`, `GAME.BIN`); see `ROM-SOFTWARE.md`. Loads the language-card snapshot and the game, and records the bank around the copy. Game data never enters the repository. |
-| `wozedit.mjs` | Node-only checked WOZ2 sector reading/editing, reusing the dual-use `wozgen.mjs` CRC and 6-and-2 codec. Preserves non-edited bitstream and metadata bytes. |
+| `patch-castle-wolfenstein.mjs` | Exact-image French DOS-order / English 13-sector WOZ2 keyboard/SNES port; see `ROM-SOFTWARE.md`. Guards disk/ROM fingerprints, byte preimages and extension allocation, preserves non-edited sectors/bits, and creates output exclusively. No game assets are included or downloaded. |
+| `wozedit.mjs` | Node-only checked WOZ2 sector reading/editing. Reuses `wozgen.mjs` CRC/6-and-2 and provides explicitly selected DOS 3.2 5-and-3 coding. Preserves non-edited bitstream and metadata bytes. |
 
 **Platform reference (`codegen/platform/`)** — the generator's machine/human contract:
 `prompt-system.md` (assembler dialect, entry/exit conventions), `platform-ref.md` +
@@ -116,6 +117,46 @@ screen (decode `$0400`, 40×24 interleaved), graphics (`renderFrame()` RGBA), CP
   `buildWozFromDsk` encodes it. Optional owner-image integration must verify all
   560 decoded sector payloads against those exact edits and exercise hyperspace;
   a title or ordinary-flight screenshot is not sufficient acceptance.
+- A supplied raw DOS-order image has no bitstream layout to preserve. The Castle
+  Wolfenstein patcher changes only its declared byte ranges and then uses
+  `wozgen.mjs` to encode all 560 sectors. Tests must decode every sector back to the
+  patched DOS-order bytes and reverse the byte patches to the exact original.
+  Optional owner-image integration must boot that output, not inject game code into
+  emulator memory. Without the private image, report that integration was skipped.
+  The SNES resident is assembled from original source: its main span ends below
+  `$CAFE` and a helper span is bounded to `$CF00-$CFFF`. Pack those spans into
+  an extended `@INIT` and copy only their bytes, never the intervening system
+  state. Only checked free sectors may be appended;
+  file length, track/sector list, catalog sector count and VTOC allocation must agree.
+  Return reversible, non-overlapping changed-sector records for the complete patch.
+  The physical-keyboard installer also checks the NMI proxy ABI, copies the
+  current upper ROM to language-card RAM, patches its vector/return path and
+  the game-local CB1 enable mask,
+  and maps the copy read-only. Installer staging ends below `$2000`; it may borrow
+  the future `$1F00` driver page only before the menu installs that driver.
+  Native tests reuse the PS/2 command/LED peer and change incoming DATA at the
+  rising clock edge, with explicit title and gameplay LED-command assertions.
+  Test device-paced consecutive make/break/extended frames without waiting for
+  the receiver state to become idle between bytes. This must expose a stop/start
+  overlap and shared receive-byte corruption, not hide either with a host delay.
+  The game's eight keyboard-strobe sites are exact-preimage edits to direct
+  `$C000` clearing. Verify game-local CB1 masking survives ROM LED setup and
+  that exit restores the original enable. Start-holster coverage includes held
+  aim/fire buttons, neutral gun state, rearming after release and unchanged
+  title/options/quit behavior.
+  English WOZ coordinates explicitly select `encoding: "5and3"` and the actual
+  on-disk address-sector value (0-255), rather than assuming labels are 0-12.
+  Validate 411-nibble XOR checksums, 4-and-4 address checksums, and the two-byte
+  DOS 3.2 epilogues. Read self-synchronizing nibbles and replace only their eight
+  data bits, preserving intervening zero bits. Existing default 6-and-2 validation
+  remains unchanged. The English image's absent 5-and-3 fields at track 0/sector
+  10 and track 2/sector 12 are explicitly excluded, never synthesized or edited;
+  preserve the separate 16-sector bootstrap and all other original bits.
+  The English solid-state profile additionally guards the two-byte DOS spin-up
+  branch and changes only its opcode. A differential test must reverse that edit
+  to an otherwise identical wait-enabled baseline, cold-boot both disks through the real ROM,
+  measure cycles to title/menu/game, and prove the new path never enters the
+  spin-up busy-wait. The French profile and sector readers are unchanged.
 - **AI-contributor path.** The codegen guide is exposed for external AI tools: `web/llms.txt`
   (published at the site root, owned by `WEB-CLIENT.md`) is the machine-readable entry point
   that links `prompt-system.md` + `platform-ref.md`, and `prompt-system.md` closes the loop to
@@ -148,6 +189,7 @@ breakpoints and current-PC highlighting.
 | `gen_platform_ref` platform reference | Shipped | from `vm.h` + `badger6502.dbg`. |
 | Archon local WOZ patching | Experimental / emulator-verified | `patch-archon.test.mjs` covers synthetic editor fixtures and optional owner-supplied-disk gameplay; `patch-archon.test.ps1` covers native PS/2 timing and LED commands. Both game images stay outside the repository. |
 | Halley Project local DSK patching | Experimental / emulator-verified | `patch-halley.test.mjs --dsk <original.dsk>` checks all 560 sectors, exclusive output, original failure reproductions, unchanged ordinary-flight frames and repeated hyperspace/exit controls with high `$C019`. Without the private image, integration is explicitly skipped. No game assets or new emulator behavior. |
+| Castle Wolfenstein local disk patching | Gameplay-control candidate / emulator-verified | Profile/sector guards, two-span reserved-RAM sentinels, six-byte ROM-shadow delta, CB1-mask lifetime, Start holster/rearm, early/late U and DOS timing budgets pass. Native checks overlap strobe and PS/2 clocks with exact A/U codes and completed use/LED actions. Physical-board confirmation remains open; no game assets or save-persistence claim. |
 | Ultima V SD-card converter | Experimental / emulator-verified | `port-ultima5.test.mjs` covers the ProDOS reader, the guarded patches (keyboard and 46 music sites), the full shim on the ROM FAT32 routines with synthetic volumes, SNES pads, a synthetic two-region song played end to end, the song packer and the stale-folder check;
  `U5_DISKS` adds an original-disk title boot with the music timer running.
  `port-ultima5.native.ps1` builds the VM with MSVC and checks the resident's PS/2 fast path against real keyboard frames, Caps Lock LED exchanges and a stop-bit strobe collision. |
