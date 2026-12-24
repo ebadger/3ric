@@ -122,6 +122,51 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
     board or complete-playthrough certification. The implementation is an
     emulator-verified hardware-trial candidate; commands, fingerprints, coverage and
     remaining limits are recorded in [`docs/porting-logs/archon.md`](../docs/porting-logs/archon.md).
+- **Silent Service compatibility experiment:** a disk-only adapter for the owner-supplied
+  143,360-byte, DOS-sector-order `SilentService.dsk`, SHA-256
+  `2f159310ef2ea2107f4d9ac66ed2025de0f4a5e75ff702da2df127e499da8b6f`.
+  The original and generated game images remain local, never repository assets.
+  - **Startup:** retain the disk's DOS, compiled game and disk-loading path. Adapt the
+    Applesoft-dependent startup calls with original adapter code, rather than replacing
+    3ric's firmware or installing an Apple II ROM.
+  - **Banking and input:** preserve the game's language-card use and 3ric's physical
+    PS/2 input path. `SEI` does not make hiding the ROM NMI handler safe. Browser
+    latch injection alone is not physical-keyboard acceptance.
+    Reserve `$C800-$C9FF`, `$CC00-$CDFF`, `$CF00-$CFFF` and the shared RAM
+    NMI vector for this exact game/ROM pair. Reuse Archon's bank-safe PS/2 handler;
+    install the RAM vector before exposing either language-card bank and preserve
+    interrupted registers, flags, stack and bank selection. DOS's self-modifying
+    `$81/$83/$8B` bank operands must remain functional, including later overlay loads.
+    Adapt the game's paddle routine to poll the real SNES latch/clock/data pins
+    directly, using the shared Archon scanner. Preserve neutral and signed digital
+    axes and B/X selection; avoid paddle-timer NMIs whose firmware acknowledgements
+    can discard a simultaneous PS/2 edge.
+    Interactive interpreter loops retain RAM visibility so keyboard NMIs use the
+    fast adapter rather than the slower firmware proxy. Explicit firmware-call
+    wrappers temporarily expose ROM and restore RAM on return; blocking keyboard
+    waits run in the adapter, not in the hidden monitor.
+    The compiled interpreter's `NEXT` must inspect its live FOR frame without
+    temporarily popping and reusing it: NMI stack pushes otherwise destroy the
+    return link and loop bounds even when every register is preserved. Capture
+    startup return-address probes while their stack frames are still live too.
+  - **Delivery:** validate the exact disk and supported repository ROM before patching;
+    check replacement preimages and reserved space; refuse input overwrite or existing
+    output. Convert the patched DOS-order sectors with the existing WOZ encoder, keeping
+    all unrelated sector contents. No VM, bridge, memory-map, platform-reference or
+    hardware-decoder change is part of this experiment.
+    The existing DOS RWTS loads the installer from previously free track-4 sectors
+    into temporary `$6000` RAM; their VTOC bits become allocated. Check disk-read
+    errors and the running ROM input ABI before installing the adapter. Preserve
+    the original compiled game, graphics, sound driver, menus and scenario data.
+  - **Acceptance:** boot the generated disk through `$C600` in native and WASM builds,
+    advance beyond the title and menus into an interactive scenario, and exercise
+    keyboard controls and subsequent disk loads. Emulator coverage is not a complete
+    playthrough or physical-board approval. Native PS/2 checks pass at 120- and
+    160-cycle bit periods with DATA changing after 80 cycles. The 94-cycle case can
+    still nest interrupts and corrupt state while the unmodified ROM is visible.
+    The owner chose the disk-only candidate with that limitation documented, rather
+    than extending the port into a firmware update. Commands, coverage and remaining
+    limits are in [`docs/porting-logs/silent-service.md`](../docs/porting-logs/silent-service.md).
 - **Ultima V SD-card port:** `codegen/tools/port-ultima5.mjs` converts the eight
   owner-supplied ProDOS disk sides into a `U5/` folder for the micro-SD card
   (`CD U5`, `BRUN U5.PRG 0800`). The game data stays local; the repository holds
@@ -1108,6 +1153,7 @@ audio`; the program separately writes its editor and playhead into text video RA
 | Disk II boot PROM | Shipped | `$C600`; boots self-booting WOZ images. |
 | The Halley Project | Revised disk candidate / emulator-verified | Five guarded edits remove unsupported `$C019` waits and restore full hyperspace input. Native PS/2/SNES and repeated WASM hyperspace/exit checks pass; the revised disk still needs physical confirmation, and white horizontal bands remain an open hardware report. |
 | Archon disk-only compatibility adapter | Experimental / emulator-verified | Exact-image patcher; actual disk boot, options, keyboard and two-pad board/combat input, runtime mismatch guards, and native PS/2/LED/register/bank checks. Physical board and full-playthrough approval remain open; see the porting log. |
+| Silent Service disk-only compatibility adapter | Experimental / emulator-verified | Exact-image DSK/WOZ patcher; native keyboard/LED checks, WASM practice/convoy/patrol loading, controls and audio. Fastest PS/2 timing during ROM calls remains limited; physical board and full-playthrough approval are open. |
 | Ultima V SD-card port | Experimental / emulator-verified | `codegen/tools/port-ultima5.test.mjs` drives the real loader/resident/shim on the ROM DOS with synthetic volumes (and boots the original disks to the title with `U5_DISKS`); `port-ultima5.native.ps1` decodes real PS/2 frames at 94-160-cycle periods with language-card RAM mapped, including Caps Lock LED exchanges and a `$C010` strobe on a stop-bit edge. The suite also plays a synthetic two-region song end to end (on-demand `SONG01` load, timer-IRQ ticks in bank 2, pause/load/resume, reload after a block read), tests the song packer (phrase subroutines, two-region layout, replay check) and the stale-folder check, and checks the 46 music-site patches; a session-only py65 harness matched the player to the reverse-engineered driver per tick for all 15 songs. Manual WASM play covered creation, save, overworld, combat, towne entry, pad-only menu/walking/Ztats, and music (title theme at the title, huts song on *Journey Onward*, on-demand song switches). Board: running after the PS/2 fix; pads and music not yet tried on the board. Dialogue, dungeons and endgame are open; block reads cost ~1.7 M cycles. |
 | Seven Cities of Gold SD-card port | Experimental / emulator-verified | `codegen/tools/port-sevencities.test.mjs` runs the real loader, resident and both shim copies on the ROM DOS/SD emulation with synthetic disks at 512-byte and 4 KB clusters, plus missing/fragmented/ROM refusals (`SEVENCITIES_DISKS` adds an original-disk boot to the title); `port-ultima5.native.ps1 -Resident codegen\patches\sevencities\resident.s` passes the native PS/2 checks. Scripted WASM play: menus, sailing, landing, natives; World Maker created a world that then played. A save at the Pub, resume, and the physical board are open; requires contiguous files and the current ROM's SD routines. |
 | Ultima I SD-card port | Experimental / emulator-verified | `codegen/tools/port-ultima1.test.mjs` drives the real loader and ProDOS stand-in through the ROM DOS with synthetic files (file info, open/read with marks and EOF, write/read-back, every error path, registers, zero page, NMI) and the SNES pad glue (all 12 buttons, both controllers, one key per press with overlapping buttons, D-pad repeat gated on the game's buffer, keyboard priority including a key decoded mid-scan); `codegen/tools/port-ultima1.native.ps1` clocks real PS/2 frames (94/120/160-cycle bits, Caps Lock LED exchange) while the glue scans, with hundreds of keyboard NMIs landing inside scans, and fails the earlier `PTRIG` version; with `U1_DISK` it plays the original disk through intro, character creation and save, continue, quick-save and Lord British's castle (entered with the pad's B) and checks the stand-in and pad glue stayed intact. Manual WASM play also covered a town, overworld combat and the Dungeon of Doubt (entered and walked with the pad). Space flight, the time machine and the endgame are unverified; the owner's first SD-card run loaded the game and went through character creation (saving, play and the pads not yet confirmed outside the emulator); ROM DOS command failures are not detected (card contents trusted); loads cost ~0.45 s/KB. |
