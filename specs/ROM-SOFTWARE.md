@@ -665,6 +665,36 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
     No ROM, VM, web bridge or hardware change. Joystick reads and the game's
     timing are unchanged.
   - **Acceptance and limits:** see [`docs/porting-logs/clue.md`](../docs/porting-logs/clue.md).
+- **Risk v1.4 (RISK32) SD-card port:** `node codegen/tools/port-risk32.mjs <RISK.DSK> <out>`
+  converts the owner-supplied 143,360-byte DOS-order ProDOS disk (SHA-256
+  `79bfa0ab748b1d6d58b18135de285436bb3f3be13a93ca4e16747d1f6039c52f`).
+  Copy the new `RISK32/` folder to FAT32, `CD RISK32`, then `BRUN RISK0800.PRG 0800`.
+  Keep the entire folder separate from the `RISK/` variant: the loaders, overlay
+  images and save layouts (`SAVES.BIN` versus `SAVES.DAT`) are not interchangeable.
+  Neither the disk nor the generated files belong in the repository.
+  - **Boot and overlays:** run the disk's `Y` initializer and `RISK.SYSTEM`
+    title/dispatcher. Keep the `$B513` table decoder and redirect its transfer
+    at `$B53F`. The 32 entries at `$B780` describe runs from ProDOS blocks
+    8-211. `RISK.BIN` stores these in block order after one identification
+    sector. Use ROM DOS directory and FAT routines to map both files at
+    startup, checking the ROM, file sizes, signatures and chains. Reject
+    links outside the FAT or a save chain sharing a tail with the launcher
+    or game. Files may be fragmented. The filesystem and game contents are
+    otherwise trusted. `sd_readsector` reads whole 512-byte sectors into
+    the original module destinations.
+  - **Banking and input:** disable the BASIC overlay; the game installs its
+    map routines in language-card bank 2 at `$D000-$DFFF`. Keep the SD sector
+    tables above them and reuse the Clue `$CF00` keyboard/NMI resident.
+    Return to bank 2 after ROM calls. Use keyboard input, without Apple mouse
+    or paddle probes. No firmware, VM, web bridge or hardware change.
+  - **File management:** `Ctrl-F` (also `F` outside text entry, for browser
+    keyboards) uses a preallocated `SAVES.BIN` instead of
+    `/R/RISK.CONFIG` and `/R/SAVED`. Sector 0 holds the signature and 22-byte
+    configuration, sector 1 holds 32 counted names, and sectors 2-97 hold
+    three sectors per slot. Save and restore transfer `$0800-$0DFF`. Delete
+    removes the name. Option 6 confirms a return to DOS instead of formatting
+    a floppy. Only the mapped save file is writable. Keep the card mounted
+    during play. See [`docs/porting-logs/risk32.md`](../docs/porting-logs/risk32.md).
 - **Temple of Apshai (Automated Simulations, 1979/80) compatibility experiment:**
   an image-specific disk adapter for the owner-supplied 143,360-byte DOS 3.3 image
   SHA-256 `4788b0888262002aebb1a3277024eebec2648260ef522101ab46ff13a3088cc7`.
@@ -1016,6 +1046,12 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
 `badger6502.bin → mapped $D000–$FFFF + banks; reset → monitor → (Disk II C600G | DOS EC5CG |
 BRUN) → user program runs → COUT/screen/serial output`.
 
+For Risk (RISK32):
+`BRUN -> ROM DOS lookup and FAT chains -> RISK.BIN overlays -> keyboard $C000/$C010
+-> game state and map -> text/hi-res display`. File Management maps names to
+`SAVES.BIN` slots; the ROM SPI sector routines persist the state and reload it
+for the game's own map redraw.
+
 For Matrix Rain:
 `gallery/sample source → assembler → $0800 program → $C000/$C010 pause/quit input +
 LFSR/column timers → glyph history and clipped hi-res cell writes → existing native/WASM
@@ -1094,6 +1130,7 @@ audio`; the program separately writes its editor and playhead into text video RA
 | Chessmaster 2000 SD-card port | Experimental / emulator-verified | `codegen/tools/port-cm2k.test.mjs` drives the real loader and RWTS shim on the ROM DOS with synthetic disks at 512-byte and 4 KB clusters (boot layout, a sector read, a read-modify-write that keeps the other half of the SD sector, the disk swap, and missing, fragmented, ROM and wrong-disk refusals). With `CM2K_DISKS`, the original disks boot to the menu, decline the joystick, start a game and play `E2-E4` with the program answering `C7-C5`. The hires board, a saved game, the joystick and the physical board are open; requires contiguous files and the current ROM's SD routines. The game runs at the 3RIC clock. |
 | Conan SD-card port | Experimental / emulator-verified | `codegen/tools/port-conan.test.mjs` drives the real loader and RWTS shim on the ROM DOS with synthetic disks at 512-byte and 4 KB clusters (a sector read, a read-modify-write that keeps the other half of the SD sector, drive 2, drive 0 as the other side, track 40, and missing, fragmented, ROM and wrong-disk refusals). With `CONAN_DISKS`, the original disks pass the splash, the title and the side-2 prompt; `$A000` is then side 2's `JMP $A0A9`, hires page 1 has pixels, and the shim is still at `$BD00`. A played level, the joystick and the physical board are open; requires contiguous files and the current ROM's SD routines. The game runs at the 3RIC clock. |
 | Clue Master Detective SD-card port | Experimental / emulator-verified | `codegen/tools/port-clue.test.mjs` drives the real loader and ProDOS block shim on the ROM DOS with synthetic disks at 512-byte and 4 KB clusters (a block read, a read-modify-write that keeps the other half of the SD sector, drive 2, `$D370` in both banks, and missing, fragmented, ROM and wrong-disk refusals). With `CLUE_DISKS`, the original disks reach the hires intro, a key enters the relocated main, and Return on Start New Game gets past the following module load. A played game, the hires board, a save, the joystick and the physical board are open; requires contiguous files, these five `CLUE.SYSTEM` blocks, and the current ROM's SD routines. The game runs at the 3RIC clock. |
+| Risk v1.4 (RISK32) SD-card port | Experimental / emulator-verified | `codegen/tools/port-risk32.test.mjs` boots through ROM DOS and exercises the overlays and saved-game sectors. The original disk reached a human turn, computer combat and a saved-board reload. Keyboard only, 3RIC clock; no physical board trial or complete campaign. See [`docs/porting-logs/risk32.md`](../docs/porting-logs/risk32.md). |
 | Temple of Apshai disk adapter | Experimental / emulator-verified | `codegen/tools/patch-apshai.test.mjs` boots the owner disk through the inn title, a generated character and the level-1 hi-res dungeon. Combat, the other levels, a saved character and the physical board are open; see [`docs/porting-logs/apshai.md`](../docs/porting-logs/apshai.md). |
 | Lemonade Stand PRG | Experimental / emulator-verified | `codegen/tools/port-lemonade.test.mjs` checks the retokenizer. With `LEMONADE_DSK`, the owner disk plays through the lo-res title, one player and the first day's sales (`GLASSES SOLD`). A full season, the thunderstorm and the physical board are open. The speaker is about 1.54x the Apple II pitch; the ROM `FMULT` bug is unpatched. See [`docs/porting-logs/lemonade-stand.md`](../docs/porting-logs/lemonade-stand.md). |
 | Defender PRG | Experimental / emulator-verified | `codegen/tools/port-defender.test.mjs` assembles the loader and checks the patch sites. With `DEFENDER_DSK`, the original disk draws the hires title, paces the attract poll, starts a wave on Return, climbs on A, and faces left and fires from the pad. A finished wave, the re-enabled paddle path and the physical board are open. Speaker clicks stay at the 3RIC clock. See [`docs/porting-logs/defender.md`](../docs/porting-logs/defender.md). |
