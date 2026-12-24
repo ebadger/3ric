@@ -62,6 +62,7 @@ $node = "C:\Users\ebadger\emsdk\node\22.16.0_64bit\bin\node.exe"
 & $node web/test_system_speaker.cjs     # $C030 read/write toggles + mixed speaker/AY PCM
 & $node web/test_gamepad.cjs             # browser mapping, VIA serial pads, ROM tables
 & $node codegen\tools\groovebox.test.mjs  # sequencer, real AY audio, gamepad editing, timing
+& $node codegen\tools\port-mcs.test.mjs  # Music Construction Set SD I/O; set MCS_DSK for editor, stereo and save/reload
 & $node codegen\tools\spacewar.test.mjs   # STAR DUEL gravity, wrap, shots, collisions, pads
 & $node codegen\tools\sunsling.test.mjs   # SUNSLING duel, dual input, timing, monitor exit, WOZ boot
 & $node codegen\tools\pulsar.test.mjs    # PULSAR DUEL orbits, curved torpedoes, XOR draw/erase, pads
@@ -196,6 +197,10 @@ secrets. Nothing to configure and nothing to commit. (The only "secret" is the s
   highlighting for assembled programs, pause/continue, bank-aware step into/over, live
   registers, raw-memory inspection, unconditional arbitrary-PC breakpoints, and lazy ROM
   symbol/source-file:line correlation from `badger6502.dbg`.
+- **Music Construction Set '85 (local SD port):** [Converter and controls](../docs/porting-logs/music-construction-set.md).
+  `CD MCS`, `BRUN MCS0800.PRG 0800`. V opens the file prompt; `LOAD CANON`,
+  Return on an empty line, then J plays through the slot-4 Mockingboard.
+  Back up `SONGS.DSK` to keep edits. Emulator-verified; physical trial pending.
 - **3RIC Groovebox:** the Gallery and Music sample group launch a six-voice, 16-step
   Mockingboard sequencer with gamepad/keyboard editing, 60-180 BPM, and three envelope
   presets. The 65C02 drives both AY chips through their real VIAs. Use native 1x and

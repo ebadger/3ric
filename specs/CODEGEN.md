@@ -24,6 +24,7 @@ graphics / registers → produce a `.PRG` that also `BRUN`s on real hardware.
 | `harness.cjs` | Boots the WASM emulator, loads a program, runs it, captures serial/text/registers, detects halt. |
 | `run6502.mjs` | CLI: assemble/load → run → apply checks → emit `.PRG` + verdict (exit 0 only if it halted cleanly and every check passed). |
 | `gen_platform_ref.mjs` | Regenerates `platform/platform-ref.{md,json}` from `vm.h` + `badger6502.dbg`. |
+| `port-mcs.mjs` | Boot the exact owner-supplied 1985 Music Construction Set DSK in the WASM harness, select keyboard and Mockingboard, validate driver images and emit `MCS/MCS0800.PRG` plus a writable `SONGS.DSK` containing the score pairs. See `ROM-SOFTWARE.md`. |
 | `patch-archon.mjs` | Exact-image local WOZ compatibility patcher; see `ROM-SOFTWARE.md`. Contains only adapter code and guarded replacements, never downloads game assets, and refuses input overwrite or fingerprint/sector validation failure. |
 | `port-ultima5.mjs` | Converts the eight Ultima V ProDOS disk sides into a micro-SD `U5/` folder (`U5.PRG` + one folder per disk, with repacked `SONGnn` music files); see `ROM-SOFTWARE.md`. Uses `ultima5/prodos.mjs` (read-only ProDOS reader), `ultima5/music.mjs` (repacks and losslessly compresses the 128K edition's songs - duration re-encoding, phrase subroutines, a replay check against the original - and derives the player's tables from the user's `MUDR`) and, for tests, `ultima5/fat32.mjs` (builds a sparse FAT32 card for the WASM SD mock; options for larger clusters, fragmented files and FAT entries with the reserved bits set). Game data never enters the repository. |
 | `port-sevencities.mjs` | Converts the Seven Cities of Gold program and map disk images into a micro-SD `7CITIES/` folder (`7CITIES.PRG`, `GAME.BIN`, `PROGRAM.DSK`, `MAP.DSK`); see `ROM-SOFTWARE.md`. Reproduces the boot loader's decryption and the game's relocation, applies byte-guarded patches, and refuses an existing output folder. Game data never enters the repository. |
@@ -135,6 +136,7 @@ breakpoints and current-PC highlighting.
 
 | Item | Status | Notes |
 |------|--------|-------|
+| Music Construction Set converter | Experimental / emulator-verified | `port-mcs.test.mjs` exercises the generated volume, real ROM loader and RWTS, including fragmented FAT chains. `MCS_DSK` adds original editor setup, stereo playback and a two-staff composition saved and reloaded across reset. |
 | Versioned TTS brief, entry validation and PCM checks | Implemented | Bounded guest calls, PRG/WAV/reports and positive/negative tooling fixtures; human listening/hardware checks remain separate. |
 | `asm6502` assembler + encoding tests | Shipped | dual-use; `asm6502.test.mjs`. |
 | Source listing metadata | Shipped | Each emitted record reports PC, bytes, source line, and instruction/data kind for browser debugging; covered by `asm6502.test.mjs`. |
