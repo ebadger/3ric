@@ -77,6 +77,15 @@ client-side so GitHub Pages can host it as static files.
   selection must not duplicate options; the loaded source/name remain the sharing and
   download identity. Sandbox tests execute the real page's selection code with the
   `Option` constructor and `select.add()` DOM surface represented.
+- **Disk startup:** **Boot Disk** and **Insert .woz** share the same cold-boot path.
+  Clear stale keyboard input and assembled-source debugger context, suspend breakpoints
+  during ROM initialization, and let the ROM reach its DOS keyboard loop before queuing
+  `MON` followed by `C600G`. Restore debugger breakpoints after initialization. Sending
+  a key immediately after reset loses it during ROM initialization; sending `C600G`
+  directly to the DOS `>` prompt produces `EH?`, not a disk boot. This sequence must
+  work with or without an already-mounted SD card. The ordinary strobe-aware keyboard
+  queue and Disk II boot PROM perform the launch; do not inject a PC or replace ROM code.
+  Reject an invalid WOZ with a visible status and no queued boot commands.
 - **Embeddable player (`index.html?embed=1`):** the same page and VM provide a minimal
   iframe player, without site navigation, editor, debugger, or footer. The display fills
   the available space while preserving its 4:3 CRT aspect ratio and pixelated rendering;
@@ -497,7 +506,7 @@ on the emulator whether it succeeds, is blocked, or 404s.
 | Canvas video + keyboard | Shipped | text/lo-res/hi-res, `$C000` input. |
 | Mobile virtual keyboard | Shipped | Exact 1983 Apple IIe Figure 2-1 key order/widths below the canvas, minus Reset and both Apple keys; full emulator character set, one-shot Shift/Control, the same strobe-aware `$C000` queue as physical input, and viewport-fitting rows without phone-width horizontal scrolling. |
 | USB/Bluetooth gamepads | Shipped | Two stable player slots through the standard Gamepad API and shared SNES/VIA peripheral; covered by browser-mapping, serial-protocol, and ROM-table tests. |
-| Disk II WOZ boot + micro-SD DOS shell | Shipped | **Boot Disk** / **Mount SD** buttons; the workbench powers on with the card mounted. |
+| Disk II WOZ boot + micro-SD DOS shell | Shipped | **Boot Disk** / **Insert .woz** settle the cold ROM before queuing `MON` then `C600G`; `test_disk.cjs` executes the real page startup with/without mounted SD and checks invalid images, keyboard delivery, audio flushing and debugger restoration. **Mount SD** restarts the workbench with the card mounted. |
 | Dirt Bike SD card + `?brun=` launch | Implemented | The shipped card holds only Dirt Bike (GPL v3, credited in the footer); `?brun=DIRTBIKE/DIRTBIKE.PRG` boots it through the ROM DOS; Mount SD powers on again with the card. `web/test_sd.cjs` (card listing, writes, `BRUN` to the title), `web/test_embed.cjs` (power-on mount, the link to the title, embedded launch/Restart, a restart mid-load, refused paths, failed loads) and `codegen/tools/make-sd-card.test.mjs` (the card against its sources) run in the Pages build. |
 | Embeddable/fullscreen player + automatic WOZ boot | Implemented | `?embed=1` minimal viewport-fitting player; `?woz=` direct disk fetch and real `MON`/`C600G` Disk II boot; shared WOZ2 validation, 8 MiB/30-second limits, cached restart/failed-download retry, and actual markup/CSS assertions alongside real-WASM page tests. |
 | In-browser assembler (Assemble & Run) | Shipped | dual-use `asm6502.mjs`; built-in games, demos, and tutorials; `?src=`. Sample sources fetched with `cache:"no-cache"` (revalidate) so a new deploy isn't masked by the browser cache. |
