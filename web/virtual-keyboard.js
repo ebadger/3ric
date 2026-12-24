@@ -106,7 +106,7 @@
         "CAPS LOCK",
         "caps",
         "Caps Lock",
-        "3ric keyboard input is uppercase-only",
+        "Use Lowercase (C) mode for case-sensitive input",
         "virtual-keyboard-caps-note",
       ),
       printable("`", "~"),
@@ -121,7 +121,7 @@
     ]),
   ]);
 
-  function keyByte(key, shifted, controlled) {
+  function keyByte(key, shifted, controlled, caseSensitive = false) {
     if (!key || key.modifier || key.disabled || key.spacer) return null;
 
     let value;
@@ -129,6 +129,7 @@
       value = key.code;
     } else {
       value = shifted && typeof key.shifted === "string" ? key.shifted : key.value;
+      if (caseSensitive && !shifted && /^[A-Z]$/.test(value)) value = value.toLowerCase();
     }
 
     let byte = typeof value === "number" ? value : value.charCodeAt(0);
@@ -164,7 +165,7 @@
     return !!event && event.key === "Tab" && event.shiftKey === true;
   }
 
-  function mount(element, onByte, focusTarget) {
+  function mount(element, onByte, focusTarget, options = {}) {
     if (!element || !element.ownerDocument) {
       throw new TypeError("virtual keyboard mount point must be a DOM element");
     }
@@ -212,7 +213,7 @@
         return;
       }
 
-      onByte(keyByte(key, shiftActive, controlActive));
+      onByte(keyByte(key, shiftActive, controlActive, options.caseSensitive?.() === true));
       shiftActive = false;
       controlActive = false;
       updateModifiers();

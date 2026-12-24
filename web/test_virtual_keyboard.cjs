@@ -119,6 +119,10 @@ assert.deepStrictEqual(
 );
 
 assert.strictEqual(keyByte(findValue("A"), false, true), 0x01);
+assert.strictEqual(keyByte(findValue("A"), false, false, true), 0x61);
+assert.strictEqual(keyByte(findValue("A"), true, false, true), 0x41);
+assert.strictEqual(keyByte(findValue("A"), false, true, true), 0x01);
+assert.strictEqual(keyByte(findValue("["), true, false, true), 0x7b);
 assert.strictEqual(keyByte(findValue("2"), true, true), 0x00);
 assert.strictEqual(keyByte(findValue("["), false, true), 0x1b);
 assert.strictEqual(keyByte(findValue("/"), true, true), 0x7f);
@@ -207,5 +211,19 @@ assert.deepStrictEqual(emittedBytes, [0x41, 0x53]);
 assert.strictEqual(focusCount, 2, "pointer Caps Lock activation should restore canvas focus");
 button("D").activate(1);
 assert.strictEqual(focusCount, 3, "pointer character activation should restore canvas focus");
+
+let caseSensitive = false;
+const cBytes = [];
+mount(mountPoint, (byte) => cBytes.push(byte), null, { caseSensitive: () => caseSensitive });
+const cButton = (label) => mountPoint.children.flatMap((row) => row.children)
+  .find((candidate) => candidate.getAttribute("aria-label") === label);
+cButton("A").activate(0);
+caseSensitive = true;
+cButton("A").activate(0);
+cButton("SHIFT").activate(0);
+cButton("A").activate(0);
+cButton("CONTROL").activate(0);
+cButton("A").activate(0);
+assert.deepStrictEqual(cBytes, [0x41, 0x61, 0x41, 0x01]);
 
 console.log("PASS (virtual keyboard layout and byte mappings)");

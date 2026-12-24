@@ -14,6 +14,38 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
 
 ## Contracts / Interfaces
 
+- **Hyper C SD port:** launch an owner-supplied WSM Hyper C ProDOS
+  system from 3RIC DOS, with ordinary FAT32 source, intermediate and executable
+  files, not a writable ProDOS disk-image container. Preserve the original editor,
+  compiler, linker and cp-code engine; compilation runs on the guest 65C02.
+  The local converter must leave the input archives unchanged and keep original
+  binaries out of the repository. The adapter translates ProDOS file calls,
+  including create, grow, seek, newline reads and close, to the mounted SD card.
+  Guest memory must reserve the adapter independently of Hyper C's heap and stack;
+  its BRK interpreter must coexist with real 3RIC keyboard NMIs and ROM SD I/O.
+  The launcher's private upper-ROM RAM copy preserves Y around the ROM keyboard
+  handler, including its Caps/Num Lock LED command path; actual ROM is unchanged.
+  Install every shadow patch with actual ROM still visible, then expose the
+  completed shadow read-only so an NMI cannot enter a partially written vector.
+  Bound allocation by both validated partition geometry and FAT capacity; retain
+  a next-free scan cursor and reuse FAT sectors during each bounded scan.
+  FAT writes preserve reserved upper nibbles. Creating over a directory's end
+  marker moves that marker to the following allocated entry, including across
+  sector/cluster boundaries, without exposing stale directory records.
+  Console adaptation targets the machine's 40-column display. Acceptance requires
+  creating/editing/saving a C file, compiling and running it, and reopening it
+  after a cold boot from the changed FAT32 card. Native-code compilation, editor
+  compatibility and physical-board operation must not be claimed without evidence.
+  `port-hyperc.mjs` produces `HYPERC/HC0800.PRG` and a flat workspace.
+  Supported historical `/CSYS/`, `/CSYS/BIN/`, `/CSYS/HDRS/`, `/CSYS/LIBS/`
+  prefixes resolve only within that folder; unknown prefixes are rejected.
+  Names are FAT 8.3, files are at most 65,535 bytes and eight may be open.
+  Unsupported directory/volume calls fail explicitly. `cc name` produces an
+  executable run as `name` inside Hyper C, not a standalone ROM-DOS PRG.
+  The converter checks the disk and whole-ROM hashes; the loader also checks
+  the relevant ROM ABI on the target. No ROM/core/map/GAL change is involved.
+  Commands, memory allocation, editor controls and limits:
+  [`docs/porting-logs/hyper-c.md`](../docs/porting-logs/hyper-c.md).
 - **3RIC Talks v1:** the public challenge requests original English TTS implemented on
   the 65C02 and dual-AY Mockingboard, with typed input and reusable init/speak routines.
   Its complete, versioned contract is `codegen/challenges/tts/v1/prompt.md`; per-entry
@@ -1072,6 +1104,7 @@ audio`; the program separately writes its editor and playhead into text video RA
 
 | Item | Status | Notes |
 |------|--------|-------|
+| Hyper C FAT32 development system | Experimental / emulator-verified | Original editor creates/saves source; guest PP/compiler/assembler/linker build and execute it; real ROM/SPI readback and fresh-VM reboot verify ordinary FAT files and persistence. Synthetic FAT32 regressions cover bounds, reserved bits and stale directory terminators; native MSVC PS/2/NMI/LED compile/run and atomic, read-only shadow installation pass. No physical-board or `ccn` certification. See the porting log. |
 | 3RIC Talks v1 challenge contract | Implemented; no engines yet | Original dual-AY TTS, bank-aware RAM rules, reusable ABI and separate source/PR submissions. No speech or hardware result claimed. |
 | System ROM (monitor / DOS shell / FAT32) | Shipped | `badger6502.bin`; boots to monitor. |
 | Microsoft BASIC | Shipped | `$9000–$BFFF`; not Applesoft (known gap). |

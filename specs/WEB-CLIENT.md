@@ -125,6 +125,12 @@ client-side so GitHub Pages can host it as static files.
   including the game's writes, last until the page is reloaded. **Mount SD** loads the card
   if needed (retrying a load that failed or was rejected), powers the machine on again with
   it, and types `DIR`.
+- **Case-sensitive source input:** `keyDown(code)` remains uppercase by default.
+  `setKeyboardCaseSensitive(bool)` opts into unchanged 7-bit ASCII for C editors.
+  The player **Lowercase (C)** checkbox controls both physical input and virtual
+  letter keys (lowercase normally, uppercase with one-shot Shift); punctuation
+  and Control mappings are unchanged. This host-input choice survives CPU reset,
+  does not alter the ROM PS/2 receiver, and is off on a new page.
 - **SD-card launch (`?brun=FOLDER/FILE.PRG[&org=hex]`):** runs a program from the card
   through the ROM's own DOS, typed as a user would. The page loads the card, powers on
   with it, lets the ROM start, then types `CD <FOLDER>` for each folder and
@@ -489,6 +495,7 @@ on the emulator whether it succeeds, is blocked, or 404s.
 
 | Item | Status | Notes |
 |------|--------|-------|
+| Opt-in lowercase C-source input | Implemented | **Lowercase (C)** and `setKeyboardCaseSensitive(bool)` preserve physical/virtual letter case without changing default monitor/BASIC input or ROM PS/2 handling. Covered by keyboard, virtual-keyboard and real-WASM player tests. |
 | Public model challenges and 3RIC Talks | Implemented | Static hub/full prompt, versioned baseline, PR submission flow, source/download identity and clipboard fallback; no submitted engines yet. |
 | WASM build of the VM core + WozLib + SD | Shipped | `web/build.ps1`, Emscripten 6.0.1. |
 | Canvas video + keyboard | Shipped | text/lo-res/hi-res, `$C000` input. |
