@@ -33,14 +33,15 @@ const createBadgerVM = require("./badger6502.js");
 const DATA = path.join(__dirname, "data");
 const rom = fs.readFileSync(path.join(DATA, "badger6502.bin"));
 const font = fs.readFileSync(path.join(DATA, "fontrom.dat"));
-const sd = fs.readFileSync(path.join(DATA, "sd.sparse"));
+const sd = fs.readFileSync(path.join(DATA, "sd.v2.sparse"));
 const page = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
 function pageFunction(name) {
   const match = page.match(new RegExp(`^    (?:async )?function ${name}\\([^\\n]*\\) \\{[\\s\\S]*?^    \\}`, "m"));
   assert(match, `Missing page function ${name}`);
   return match[0];
 }
-const diskStartup = ["typeString", "loadRom", "bootDisk"].map(pageFunction).join("\n");
+const diskStartup = ["typeString", "fetchRom", "loadRom", "initializeRom", "validateWozBytes",
+  "focusScreen", "bootDisk"].map(pageFunction).join("\n");
 
 // Prefer the staged demo disk; fall back to the in-repo WOZ test image so the
 // test runs even before build.ps1 has staged data/disk.woz.
@@ -87,6 +88,7 @@ async function testDisk(Module, withSD) {
     vm.addBreakpoint(0xe06f);
     const bootDisk = runInNewContext(`${diskStartup}\nbootDisk;`, {
       vm, inputQueue, statusEl, audioGenerating: withSD,
+      activeDisk: null, embedded: false, maxWozFileSize: Module.MAX_WOZ_FILE_SIZE,
       fetchBytes: async name => {
         if (name === "data/badger6502.bin") return new Uint8Array(rom);
         if (name === "data/fontrom.dat") return new Uint8Array(font);
@@ -146,12 +148,13 @@ async function testDisk(Module, withSD) {
 
     inputQueue.push(0x58);
     events.length = 0;
-    await bootDisk(new Uint8Array(12), "invalid");
-    assert.equal(statusEl.textContent, "not a valid .woz image");
+    await assert.rejects(bootDisk(new Uint8Array(12), "invalid"), /not a valid .woz image/);
+    assert.deepEqual(events, [], "Header rejection must not reset the machine");
+    await assert.rejects(bootDisk(new Uint8Array(woz.subarray(0, 12)), "truncated"), /invalid or unsupported WOZ2/);
     assert.equal(inputQueue.length, 0, "Invalid image queued boot commands");
     assert.deepEqual(events, ["clear source", "begin", "reset", "end"]);
     assert(vm.hasBreakpoint(0xe06f), "Invalid image left the debugger suspended");
-    console.log("PASS invalid disk status, cleared input and debugger restoration");
+    console.log("PASS invalid disk rejection, cleared input and debugger restoration");
   } finally {
     vm.delete();
   }

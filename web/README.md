@@ -24,9 +24,11 @@ identically. Browser-only presentation code stays in the bridge and JavaScript.
 - **Two gamepads** through the standard browser Gamepad API. USB and Bluetooth
   devices use the same path after OS pairing; the shared VM serializes them as real
   SNES pads through VIA1 and the unmodified ROM fills `GAMEPAD1/2`.
-- **Micro-SD card** (bit-banged SPI through VIA1) backing a FAT32 disk image. A
-  **Mount SD** button drops into the ROM's DOS shell (`>` prompt) and lists the
-  card; from there `DIR`, `CAT`, `CD <dir>`, `BLOAD`/`BRUN <file>` all work.
+- **Micro-SD card** (bit-banged SPI through VIA1) backing a FAT32 disk image. The page
+  powers on with the card inserted, so the ROM mounts it at reset and starts its DOS shell
+  (`>` prompt); **Mount SD** restarts the machine that way and lists the card. `DIR`,
+  `CAT`, `CD <dir>`, `BLOAD`/`BRUN <file>` all work. The card holds **Dirt Bike**:
+  `?brun=DIRTBIKE/DIRTBIKE.PRG` starts it (see below).
 - **Disk II 5.25″ floppy** emulation (WozLib) through the standard boot ROM at
   `$C600`. A **Boot Disk** button boots the bundled `.woz`, and **Insert .woz…**
   boots any WOZ image you pick. Self-booting machine-code game disks run into
@@ -50,6 +52,9 @@ identically. Browser-only presentation code stays in the bridge and JavaScript.
   pause/continue, step into/over, live registers, arbitrary-address breakpoints, and
   raw-memory inspection. PCs in the ROM are correlated to ca65 symbol and
   source-file/line metadata from `badger6502.dbg`.
+- **Embeddable player**: `?embed=1` hides the workbench, fits a 4:3 screen to an
+  iframe, and keeps compact sound, restart, fullscreen, and touch-keyboard controls.
+  `?woz=` automatically downloads and boots your own disk.
 
 ## Layout
 
@@ -62,8 +67,8 @@ identically. Browser-only presentation code stays in the bridge and JavaScript.
 | `emulation-clock.js` | Elapsed-time cycle pacer that keeps finite CPU speeds independent of display refresh rate and carries instruction overshoot between frames. |
 | `audio-worklet.js` | Stereo PCM queue on the browser audio-rendering thread; no `SharedArrayBuffer` or cross-origin isolation required. |
 | `web_compat.h` | Tiny shims so `WozLib` + `MockMicroSD`'s MSVC-isms (`OutputDebugString`, `sprintf_s`, `swprintf_s`, `fopen_s`, `_ASSERT`, …) compile under Emscripten. |
-| `make_sd_sparse.py` | Streams `emulator/Data/sd.zip` (a 2GB, mostly-zero FAT32 image) into a compact `data/sd.sparse` keeping only the ~11.5MB of non-zero sectors. |
-| `build.ps1` | Compiles the core + WozLib + MockMicroSD + bridge to `badger6502.js` / `.wasm`, stages the data files, generates `sd.sparse`, and stages the demo `disk.woz`. |
+| `make_sd_sparse.py` | Streams `emulator/Data/sd.zip` (a 64 MB, mostly-zero FAT32 card image) into a compact `data/sd.v2.sparse` keeping only its ~130KB of non-zero sectors. |
+| `build.ps1` | Compiles the core + WozLib + MockMicroSD + bridge to `badger6502.js` / `.wasm`, stages the data files, generates `sd.v2.sparse` (whenever `sd.zip` is newer), and stages the demo `disk.woz`. |
 | `index.html` | Canvas UI + `requestAnimationFrame` driver + keyboard + clock-speed/disk/sound controls + the in-browser assembler/editor/debugger. Honors an optional `ASSET_BASE` (R2/CDN offload). |
 | `challenges.html`, `challenges.css` | Static introduction to the public model challenges and first TTS round. |
 | `challenges/tts/index.template.html` | Template for the complete TTS brief, kickoff task, submission guide and entries; generated from `codegen/challenges/tts/v1/`. |
@@ -131,8 +136,8 @@ bridge:          web_bridge.cpp
 `-std=c++17 -O2 -lembind -sMODULARIZE=1 -sEXPORT_NAME=createBadgerVM
 -sALLOW_MEMORY_GROWTH=1 -sENVIRONMENT=web,node`. The data files
 (`badger6502.bin`, `fontrom.dat`, `badger6502.dbg`) are copied from
-`emulator/Data` into `web/data`, `sd.sparse` is generated from
-`emulator/Data/sd.zip` (first run only; ~20s), and the demo `disk.woz` is staged
+`emulator/Data` into `web/data`, `sd.v2.sparse` is generated from
+`emulator/Data/sd.zip` (whenever `sd.zip` is newer; under a second), and the demo `disk.woz` is staged
 from the in-repo WOZ test images.
 
 ## Run in the browser
@@ -145,16 +150,136 @@ cd web
 Open <http://localhost:8011/index.html>, click the canvas and type, or expand
 **Virtual Keyboard** below the screen to use its full symbol and arrow layout on a phone.
 Press **Boot Disk** to boot the bundled 5.25″ floppy, or **Insert .woz…** to boot one
-of your own WOZ images. Press **Mount SD** to mount the micro-SD card and enter
-the DOS shell — it runs the monitor command `EC5CG` (Go to `$EC5C`, the `dos`
-routine) which mounts the FAT32 image and prints a `>` prompt, then auto-runs
-`DIR`. Type `CAT`, `CD <dir>`, `BRUN <file>`, etc. to load games and programs
-from the card. The **Speed** selector sets the CPU clock (0.5×–8× or Max).
+of your own WOZ images. The machine powers on with its micro-SD card inserted: the ROM
+mounts it at reset and prints the DOS shell's `>` prompt, so `DIR`, `CD <dir>`,
+`BRUN <file> <addr>`, `CAT <file>` etc. work straight away. Press **Mount SD** to restart
+the machine with the card (loading it again if it failed) and list it with `DIR`.
+The **Speed** selector sets the CPU clock (0.5×–8× or Max).
 The system-speaker and stereo Mockingboard mix is enabled by default. Browser
 autoplay rules delay it until the first pointer or keyboard interaction; press
 **Disable Sound** to opt out. Sound is intentionally generated only at native 1×.
 
 > Port 8011 is used because 8000 is taken on this machine.
+
+## Embed a player and auto-boot your own WOZ
+
+Host a bootable `.woz` at a public URL, then point an iframe at the existing player.
+For example, replace the encoded disk URL below with your own:
+
+```html
+<iframe
+  title="My 3RIC game"
+  src="https://ebadger.github.io/3ric/index.html?embed=1&amp;woz=https%3A%2F%2Fexample.com%2Fmy-game.woz"
+  width="800" height="660"
+  style="width: 100%; border: 0;"
+  allow="fullscreen; autoplay; gamepad"
+  allowfullscreen>
+</iframe>
+```
+
+The disk boots automatically; no file picker or **Boot Disk** click is required.
+The player uses the same WASM VM and Disk II ROM as the workbench, automatically
+entering `MON` from the current ROM's DOS shell before `C600G`. **Restart**
+reboots the loaded disk from its in-memory copy without another download.
+Loading and error messages remain visible inside the iframe.
+
+| Parameter | Meaning |
+| --- | --- |
+| `embed=1` | Minimal player instead of the editor/workbench. |
+| `woz=<url>` | Auto-boot a single-sided 5.25-inch WOZ2 bitstream disk from an HTTP(S) URL. Encode the complete URL with `encodeURIComponent`, especially any `&`, `#`, `+`, or spaces. |
+| `src`, `code`, `prg`, `org` | Existing program links also work with `embed=1`. If targets are combined, startup chooses `woz`, then `prg`, then `code`, then `src`. |
+| `assets=<url>` | Optional CDN for the emulator's own assets; it does not change where `woz` or `prg` URLs resolve. |
+
+A relative disk path such as `?embed=1&woz=data/disk.woz` is relative to the
+**emulator page**, not the embedding website. You can also omit `embed=1` to
+auto-boot a WOZ in the normal workbench; its **Reset** still returns to the ROM.
+Embeds do not restore or save the editor's local storage, fetch the default
+editor sample or SD image, or steal keyboard focus from the host page.
+
+**Disk hosting:** the browser fetches the disk directly, with no upload/proxy
+service. A cross-origin disk server must send `Access-Control-Allow-Origin: *`
+for a public disk, or allow the emulator origin (`https://ebadger.github.io`
+for the hosted player). Use HTTPS disks on HTTPS pages and a direct file URL,
+not a file-sharing preview page. Failed fetches or invalid images show an error;
+they never silently boot the bundled demo. Only distribute disks you have the
+right to share. **Download .woz** in the assembler creates a bootable image of
+your own source; the existing Applesoft/DOS 3.3 compatibility limits still apply.
+
+**Limits and validation:** WOZ images are limited to **8 MiB**, including decoded
+download bytes when Content-Length is absent or wrong. Local file picks use the
+same limit before reading, and the shared native/WASM parser independently enforces
+it. Only WOZ2 bitstreams are supported: WOZ1, 3.5-inch, and flux-stream images are
+rejected explicitly. The parser checks chunk/table/track bounds and any nonzero
+CRC32 before activating the disk; an omitted (zero) CRC is allowed by the format.
+The native reader retains a bounded snapshot, so later file edits cannot replace
+validated track data. Rejected images do not leave the parser partially loaded.
+
+Fetch-based data/program/source downloads have a **30-second deadline** covering
+the entire response body, not just the headers. Size or timeout failures abort the
+transfer, show an error, and release the controls. In an embed, **Restart** retries
+a failed WOZ URL; after a successful load it reuses the cached image. In the normal
+workbench, **Reset** and the file controls remain available for recovery.
+
+**Fullscreen:** click **Fullscreen** to enlarge the entire player, including
+its controls; click **Exit Fullscreen** or press Escape to return. The iframe
+must allow fullscreen, as above, and any parent Permissions Policy must also
+permit it. Browsers require a user gesture for true fullscreen and for sound:
+neither is forced automatically, even with `allow="autoplay"`. Click the screen
+for keyboard input and sound, or expand **Virtual Keyboard** on a touchscreen.
+The display preserves its 4:3 CRT shape at any size, letterboxing rather than
+cropping or stretching.
+
+To fill the embedding website's viewport immediately (without requesting
+browser fullscreen), replace the iframe's `style` with:
+
+```html
+style="position: fixed; inset: 0; width: 100%; height: 100%; border: 0;"
+```
+
+No new build or SDK is required to embed the hosted player. For a self-hosted
+copy, build/serve this folder normally and change the iframe's player URL.
+After building locally, `node web\test_embed.cjs` exercises the actual page
+markup/CSS, startup and Disk II boot, restart/retry, fullscreen state, download
+limits/timeouts, errors, and existing program links against the real WASM core.
+`node web\test_woz_validation.cjs` covers malformed containers, checksums, formats,
+and the exact size boundary directly through the shared parser. Native equivalents
+are in `Badger6502VMTest`'s `WozFileTests` class.
+
+## Play Dirt Bike, or any program on the SD card (`?brun=`)
+
+The micro-SD card holds one game, **Dirt Bike** (Arnaud Verhille's Apple II motocross,
+GNU GPL v3, modified for 3RIC: see
+[`emulator/Data/sd-card/README.md`](../emulator/Data/sd-card/README.md)). This link starts
+it:
+
+**<https://ebadger.github.io/3ric/?brun=DIRTBIKE/DIRTBIKE.PRG>**
+
+`?brun=FOLDER/FILE.PRG` runs a program from the card through the ROM's own DOS, typed as
+you would: the page loads the card, powers the machine on with it, then types `CD FOLDER`
+for each folder and `BRUN FILE.PRG 0800`. You see the commands on the screen, then the
+DOS loads the program (Dirt Bike: about 8 s, then its title). `&org=` changes the `BRUN`
+address (hex, default `0800`, as for `?prg=`). Each name must be a FAT 8.3 name (letters,
+digits, `_`, `~`, `-`; case does not matter); anything else is refused with a message and
+types nothing. Click the screen once for sound. Play with the keyboard or a gamepad:
+either SNES-mapped pad leans (D-pad), accelerates (B/X) and brakes (A/Y); Start is Esc.
+Keyboard: A/Up gas, Z/Down half gas, J/L or Left/Right lean, Space brake, Esc menu.
+
+It works in the embedded player too, where **Restart** runs the launch again:
+
+```html
+<iframe
+  title="Dirt Bike on 3RIC"
+  src="https://ebadger.github.io/3ric/index.html?embed=1&amp;brun=DIRTBIKE/DIRTBIKE.PRG"
+  width="800" height="660"
+  style="width: 100%; border: 0;"
+  allow="fullscreen; autoplay; gamepad"
+  allowfullscreen>
+</iframe>
+```
+
+The card's contents, including the game's hall of fame, last until the page is reloaded.
+The embedded player hides the page footer, which carries the game's credit, licence and
+source links; the game's title screen still names its author.
 
 ## Browser gamepads
 
@@ -370,7 +495,8 @@ $node = "C:\Users\ebadger\emsdk\node\22.16.0_64bit\bin\node.exe"
 & $node web\test_system_speaker.cjs # $C030 read/write toggles + mixed PCM
 & $node web\test_gamepad.cjs    # mapping, VIA serialization, ROM GAMEPAD1/2 scan
 & $node web\test_debugger.cjs   # source map, ROM lookup, breakpoints, step-over
-& $node web\test_sd.cjs          # mount the SD card + DIR lists the FAT32 root
+& $node web\test_sd.cjs          # shipped SD card: mount, DIR, BSAVE/BLOAD/DEL, BRUN Dirt Bike
+& $node codegen\tools\make-sd-card.test.mjs # the card against its sources (no build needed)
 & $node web\test_disk.cjs        # boot a WOZ floppy via C600G into a hi-res title
 ```
 
@@ -396,19 +522,27 @@ the SD state machine (`emulator/MockMicroSD/SDCard.cpp`): `CS`=bit4, `SCK`=bit3,
 `MOSI`=bit2, and the resulting `MISO` drives the VIA's external port-A bit1
 input. The bridge installs this pump via `VM::CallbackWriteMemory`.
 
-The disk image (`emulator/Data/sd.zip`) decompresses to a **2GB** FAT32 image
-that is almost entirely zeros — far too large to fetch or allocate in a browser.
-`make_sd_sparse.py` streams it straight out of the zip and emits only the
-~23k non-zero 512-byte sectors as `data/sd.sparse` (~11.5MB, an `SDSP`
-container). The Emscripten branch of `MMappedFile` (`MockMicroSD/MappedFile.cpp`)
-backs the 2GB logical image with a lazily-allocated `unordered_map<sector,
-512 bytes>`; never-written sectors read back as zero.
+The disk image (`emulator/Data/sd.zip`, built by `codegen/tools/make-sd-card.mjs`;
+see `emulator/Data/sd-card/README.md`) decompresses to a **64 MB** FAT32 card image
+that is almost entirely zeros. `make_sd_sparse.py` streams it straight out of the zip
+and emits only its ~260 non-zero 512-byte sectors as `data/sd.v2.sparse` (~130KB, an
+`SDSP` container). The Emscripten branch of `MMappedFile` (`MockMicroSD/MappedFile.cpp`)
+backs the logical image with a lazily-allocated `unordered_map<sector, 512 bytes>`;
+never-written sectors read back as zero. The card holds only `DIRTBIKE/` (the game,
+its `README.TXT` notice and `LICENSE.TXT`). The served name changes with the card's
+contents (`sd.v2.sparse`, then `sd.v3.sparse`...), because the `Caddyfile` caches
+`data/` for a year.
 
-At runtime the page lazily fetches `sd.sparse`, hands it to `loadSD()`
-(`SDCard::LoadSparseImage`), and the ROM's own FAT32 driver (`fat32_start` →
-`fat32_dir`) reads the card over SPI. `test_sd.cjs` proves the round trip: it
-enters the shell, runs `DIR`, and asserts real `<DIR>` folders and `PRG` files
-come back along with a non-zero sector-read count.
+The ROM mounts a card only at reset (`fat32_start`), so the workbench fetches the card
+alongside the ROM and hands it to `loadSD()` (`SDCard::LoadSparseImage`) before the
+first power-on; the ROM's own FAT32 driver then reads and writes it over SPI. The card
+lives in the bridge, so its contents (writes included) survive resets until the page is
+reloaded. Every power-on from the page (`loadRom`: re-seed memory, `resetSD()`,
+`reset()`) also resets the card's SPI interface: a CPU reset alone would leave a sector
+transfer the guest was in the middle of, and the ROM's mount would then fail
+(`SD READ FAILED`). `test_sd.cjs` proves the round trip on the shipped card: the
+mount at reset, `DIR` (only `DIRTBIKE`), a `BSAVE`/`BLOAD`/`DEL` round trip, the
+folder's files, `CAT README.TXT`, and `BRUN DIRTBIKE.PRG 0800` to the hi-res title.
 
 ## How the Disk II floppy boots
 
@@ -423,19 +557,17 @@ image), and the data registers at `$C0E0-$C0EF` route to `DriveEmulator` via
 filesystem and calls `WozDisk::InsertDisk(path)` (the loader reads through a
 `FILE*`, which MEMFS provides) — no changes to WozLib were needed. **Boot Disk**
 and **Insert .woz…** re-seed a clean machine, insert the image into drive 1, and
-let ROM initialization finish before typing `MON` and then `C600G` (the monitor
-"Go" command). Cold reset enters the DOS `>` shell, which does not understand
-`C600G`; typing before initialization also loses the first character. Source
-debugger context is cleared, and breakpoints are suspended during initialization
-and restored afterward. Boot commands still use the ordinary keyboard queue and
-the real Disk II boot PROM.
+queue `MON` followed by `C600G` after ROM initialization to leave DOS and enter
+the boot ROM. Cold reset enters the DOS `>` shell, which does not understand
+`C600G`; typing before initialization also loses the first character.
 
 This clone's `$E000` BASIC is a generic Microsoft BASIC (it prompts
 `MEMORY SIZE?`), **not** Applesoft, so disks whose boot auto-runs an Applesoft
 greeting — DOS 3.3 / Quick-DOS System Masters, and games that chain through them
 — load DOS but then trap to `$0000`. Self-booting machine-code game disks (the
 bundled demo and most of the WOZ test images) bring their own code and run fine.
-`test_disk.cjs` executes the page's actual disk-startup functions with and without
+Booting clears the source listing and suspends breakpoints during initialization,
+then restores the breakpoints. `test_disk.cjs` executes the page's startup with and without
 a mounted SD card, then delivers the queued keys at frame boundaries. It checks
 monitor entry, the hi-res title, invalid-image reporting and debugger restoration.
 
@@ -492,9 +624,9 @@ of concurrent users; the only real constraint is bandwidth for *first-time*
 downloads, which Cloudflare's edge cache absorbs.
 
 Per fresh visit the mandatory payload is ~1.26 MB (`index.html` + `badger6502.js`
-+ `.wasm` + `badger6502.bin` + `fontrom.dat`). `disk.woz` (~230 KB) and
-`sd.sparse` (~11.5 MB) are fetched lazily, only when the user clicks **Boot Disk**
-or **Mount SD**.
++ `.wasm` + `badger6502.bin` + `fontrom.dat`), plus the ~130 KB SD card
+(`sd.v2.sparse`) in the workbench, which powers on with it. `disk.woz` (~230 KB) is
+fetched only when the user clicks **Boot Disk**.
 
 ### Caddy (static origin)
 
@@ -512,7 +644,7 @@ Point your Cloudflare Tunnel's public hostname at `http://localhost:8080`.
 ### Caching the SD image to minimize ISP upload
 
 The `Caddyfile` already sends `Cache-Control: public, max-age=31536000, immutable`
-on everything under `/data/` (including the ~11.5 MB `sd.sparse`), so a returning
+on everything under `/data/` (including the ~130 KB `sd.v2.sparse`), so a returning
 visitor's **browser** never re-downloads it. To also stop your **Pi** from
 re-uploading it to each *new* visitor, let Cloudflare's edge cache it:
 
@@ -524,30 +656,30 @@ re-uploading it to each *new* visitor, let Cloudflare's edge cache it:
    - This rule is *required*: a `.sparse` file is **not** one of the extensions
      Cloudflare caches by default, so without it the edge passes every request
      straight through to your Pi.
-2. Verify with `curl -I https://your-host/data/sd.sparse`. After the first
+2. Verify with `curl -I https://your-host/data/sd.v2.sparse`. After the first
    request you should see `cf-cache-status: HIT` — meaning that download came
-   from Cloudflare, not your uplink. (Free/Pro cache objects up to 512 MB, so
-   11.5 MB is fine.)
+   from Cloudflare, not your uplink. (Free/Pro cache objects up to 512 MB.)
 
-With the rule in place your Pi serves `sd.sparse` roughly **once per Cloudflare
+With the rule in place your Pi serves the SD card roughly **once per Cloudflare
 location per TTL** instead of once per visitor. If you change the SD contents,
-give the new image a different filename (e.g. `sd.v2.sparse`) and update the
-fetch path in `index.html`, otherwise cached copies persist for up to a year.
+give the new image a different filename (`sd.v2.sparse` → `sd.v3.sparse` in
+`build.ps1`, `make_sd_sparse.py` and `index.html`), otherwise cached copies persist
+for up to a year.
 
-For the strongest result — `sd.sparse` never touching your home connection at
-all — offload it to R2 (next section): zero egress fees, served straight from
+For the strongest result — the data files never touching your home connection at
+all — offload them to R2 (next section): zero egress fees, served straight from
 Cloudflare's network.
 
 ### Offloading the heavy files to R2 (`ASSET_BASE`)
 
-If the optional 11.5 MB `sd.sparse` gets popular, serving it from your home
+If the site gets popular, serving the `.wasm` and the data files from your home
 connection can saturate your uplink (or hit an ISP data cap). `index.html`
 supports an **`ASSET_BASE`** that relocates the `.wasm` binary and everything
 under `data/` to any CDN — ideally a **Cloudflare R2** bucket (free tier: 10 GB
 storage + **zero egress fees**, and policy-clean for large-file distribution):
 
 1. Upload `badger6502.wasm` and the whole `data/` folder to a public R2 bucket,
-   preserving paths (so `…/badger6502.wasm` and `…/data/sd.sparse` resolve).
+   preserving paths (so `…/badger6502.wasm` and `…/data/sd.v2.sparse` resolve).
 2. Configure the bucket's **CORS policy** to allow your site's origin (or `*`),
    and make sure objects are served with sensible content types — in particular
    `badger6502.wasm` as `application/wasm` for streaming compile.
