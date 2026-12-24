@@ -24,6 +24,10 @@ graphics / registers → produce a `.PRG` that also `BRUN`s on real hardware.
 | `harness.cjs` | Boots the WASM emulator, loads a program, runs it, captures serial/text/registers, detects halt. |
 | `run6502.mjs` | CLI: assemble/load → run → apply checks → emit `.PRG` + verdict (exit 0 only if it halted cleanly and every check passed). |
 | `gen_platform_ref.mjs` | Regenerates `platform/platform-ref.{md,json}` from `vm.h` + `badger6502.dbg`. |
+| `port-quarx.mjs` | Fingerprint-checked local Quarx shareware port: ProDOS file extraction, LZSA2 asset conversion, guest-code relocation, packed `$0800` PRG, ordinary bootable WOZ, and JSON hashes. |
+| `port-quarx.test.mjs` / `.test.ps1` | Asset-free format tests; optional supplied-disk WASM integration and native physical-PS/2/Mockingboard checks. |
+| `port-quarx-apple2.mjs` | Separate NMOS-6502 / 64 KiB Apple II companion WOZ from the same pinned shareware input and unchanged 3RIC base. |
+| `port-quarx-apple2.test.mjs` / `.browser.cjs` | Lowering/ABI/CLI regression checks plus optional real Apple2TS browser acceptance. The browser check uses externally installed Playwright; conversion remains dependency-free. |
 | `patch-archon.mjs` | Exact-image local WOZ compatibility patcher; see `ROM-SOFTWARE.md`. Contains only adapter code and guarded replacements, never downloads game assets, and refuses input overwrite or fingerprint/sector validation failure. |
 | `patch-halley.mjs` | Exact-image local DSK-to-WOZ compatibility patcher; see `ROM-SOFTWARE.md`. Removes unsupported vertical-blank polling and restores full input sampling in hyperspace, with fingerprint/preimage guards and exclusive output creation. |
 | `port-ultima5.mjs` | Converts the eight Ultima V ProDOS disk sides into a micro-SD `U5/` folder (`U5.PRG` + one folder per disk, with repacked `SONGnn` music files); see `ROM-SOFTWARE.md`. Uses `ultima5/prodos.mjs` (read-only ProDOS reader), `ultima5/music.mjs` (repacks and losslessly compresses the 128K edition's songs - duration re-encoding, phrase subroutines, a replay check against the original - and derives the player's tables from the user's `MUDR`) and, for tests, `ultima5/fat32.mjs` (builds a sparse FAT32 card for the WASM SD mock; options for larger clusters, fragmented files and FAT entries with the reserved bits set). Game data never enters the repository. |
@@ -46,6 +50,42 @@ graphics / registers → produce a `.PRG` that also `BRUN`s on real hardware.
 | `port-defender.mjs` | Converts the Defender DOS 3.3 disk into `DEFENDER.PRG` (`BRUN DEFENDER.PRG 0800`); see `ROM-SOFTWARE.md`. Replaces the keyboard poll and the fire hook, and paces the attract loop and gameplay slices. Game data never enters the repository. |
 | `port-shamus.mjs` | Converts the Shamus DOS 3.3 disk into a micro-SD `SHAMUS/` folder (`SHAM0800.PRG`, `SNAP.BIN`, `GAME.BIN`); see `ROM-SOFTWARE.md`. Loads the language-card snapshot and the game, and records the bank around the copy. Game data never enters the repository. |
 | `wozedit.mjs` | Node-only checked WOZ2 sector reading/editing, reusing the dual-use `wozgen.mjs` CRC and 6-and-2 codec. Preserves non-edited bitstream and metadata bytes. |
+
+**Quarx port builder:** transform the fingerprint-checked local
+`a2quarx-sw.po` shareware disk into a physical-3RIC program, preserving the original
+game logic and restrictions while adapting graphics and memory use as specified in
+`ROM-SOFTWARE.md`. Generated game bytes stay outside Git. Conversion errors, unknown
+inputs, memory overflow, and attempts to overwrite the source must be explicit errors.
+Use the existing assembler and emulator for guest code and execution evidence rather
+than introducing a different CPU or a browser-only implementation.
+The builder also verifies the canonical system-ROM hash. The PRG's 65C02 loader
+expands backward into `$0900-$BFFF`, explicitly checking that writes never overtake
+unread packed bytes; `$0800-$08FF` is reconstructed separately. The existing WOZ
+generator boots that same PRG without changes. Relocated guest code, source-derived
+assets and the active tracker module fit below `$C000`, leaving ROM/NMI visible.
+The original 6502 decompressor remains the runtime decoder; the Node LZSA2 encoder
+is only a build-time asset tool. No commercial bytes or generated game media enter Git.
+The test script clearly reports when supplied-disk integration was not run.
+
+**Apple II+ companion builder:** consume the same pinned shareware
+input and reuse the converted assets while generating a separate 64 KiB/NMOS-6502
+WOZ. Preserve the 3RIC builder's exact outputs. Language-card expansion stubs must
+preserve instruction semantics and avoid incoming branch/call targets and
+self-modifying operands. The boot-time ROM shadow comes from the running machine,
+not embedded Apple ROM data. Reject pool overflow and unknown executable opcodes;
+an illegal-opcode trap on the actual Apple II emulator is part of acceptance.
+The image pins the hardware-confirmed 3RIC base WOZ hash before adaptation.
+Flag/register/stack-correct NMOS stubs replace 98 CMOS instruction sites/blocks
+without moving the game's data or public entry points. The known self-modifying
+font operands are explicitly relocated; unknown unsafe boundaries fail closed.
+A 1,501-byte language-card payload includes the interrupt veneer. The loader
+retains the machine's own monitor and saves its firmware vectors; software reset
+silences the sound card, restores ROM and returns to a usable monitor.
+The optional browser check uses a fresh profile, boots the actual generated WOZ,
+and observes the existing worker API without changing the emulator. It verifies
+both Apple II+ and enhanced-IIe configurations, actual image expansion, controls,
+music register frames, game-over/restart, and normal-speed Reset. In II+ mode it
+also demonstrates that the illegal-6502 breakpoint traps a separate `PHX` fixture.
 
 **Platform reference (`codegen/platform/`)** — the generator's machine/human contract:
 `prompt-system.md` (assembler dialect, entry/exit conventions), `platform-ref.md` +
@@ -169,4 +209,6 @@ breakpoints and current-PC highlighting.
 | Shamus SD-card converter | Experimental / emulator-verified | `port-shamus.test.mjs` covers the loader on a synthetic card (snapshot, game, vectors, a wrong snapshot). With `SHAMUS_DISK`, the original disk reaches the difficulty menu and draws room 0. Game images stay outside the repository. |
 | Shipped micro-SD card builder | Implemented | `make-sd-card.mjs` + `make-sd-card.test.mjs` (in the Pages build): the card is the upstream Dirt Bike release plus exactly `port-dirtbike.mjs`'s patches, built by the committed loader and resident, with the GPL v3 notices; `DIRTBIKE_DSK` adds a byte-for-byte rebuild. |
 | Sample programs | Shipped | `codegen/programs/hello.s`; games under `emulator/AICodeGen/`. |
+| Quarx physical-port builder | Implemented | Reproducible local PRG/WOZ/manifest; existing-file protection, RAM geometry and ROM/input guards, original tracker-loop comparisons, gameplay/score/restart, native PS/2, and real ROM SD loading. See `docs/runbooks/quarx-3ric.md`. |
+| Quarx Apple II companion | Implemented | 16 conversion/semantic/CLI checks and live Apple2TS acceptance; original 3RIC output hash remains unchanged. No firmware or game media are committed. See `docs/runbooks/quarx-apple2.md`. |
 | AI-contributor entry point | Shipped | `web/llms.txt` + `CONTRIBUTING.md`; `prompt-system.md` closes the loop to the gallery. |
