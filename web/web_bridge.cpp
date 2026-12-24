@@ -26,6 +26,7 @@
 #include <emscripten/bind.h>
 #include <emscripten/val.h>
 
+#include <array>
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
@@ -122,18 +123,14 @@ public:
             if (address == (uint16_t)(MM_VIA1_START + (uint16_t)VIA::ORA_IRA)
                 || address == (uint16_t)(MM_VIA1_START + (uint16_t)VIA::ORA_IRA_2))
             {
-                uint8_t reg = _vm->GetVIA1()->ReadRegister(VIA::ORA_IRA);
+                uint8_t reg = _vm->GetVIA1()->GetPortAOutput();
 
                 _sd.SetCS(reg & 0x10);
                 _sd.SetMOSI(reg & 0x04);
                 _sd.SetSCK(reg & 0x08);
 
-                if (_sd.GetMISO())
-                    reg |= 0x02;
-                else
-                    reg &= (uint8_t)~0x02;
-
-                _vm->GetVIA1()->WriteRegister(VIA::ORA_IRA, reg);
+                _vm->GetVIA1()->SetPortAInputBits(
+                    0x02, _sd.GetMISO() ? 0x02 : 0x00);
             }
         };
     }
@@ -142,7 +139,11 @@ public:
 
     // --- lifecycle ---------------------------------------------------------
 
-    void reset() { _vm->Reset(); }
+    void reset()
+    {
+        _vm->Reset();
+        _breakpointHit = false;
+    }
 
     // --- loaders -----------------------------------------------------------
 
@@ -177,7 +178,7 @@ public:
     }
 
     // Load the micro-SD card image in the compact "SDSP" sparse format produced
-    // by web/make_sd_sparse.py (the raw image is a 2GB, mostly-zero FAT32 disk).
+    // by web/make_sd_sparse.py (the raw image is a mostly-zero FAT32 card).
     // Returns true on success. Safe to call before or after reset; the SD
     // handshake works without it, only sector reads need the image.
     bool loadSD(val bytes)
@@ -190,6 +191,11 @@ public:
     // Number of SD sector reads/writes the guest has issued. Proves the ROM's
     // FAT32 driver reached the card (used by test_sd.cjs).
     int sdReadCount() { return (int)_sd.GetSectorAccessCount(); }
+
+    // Power the card's SPI interface on again (its contents are kept). The
+    // page's power-on (loadRom) calls this: a CPU reset alone leaves a
+    // transfer the guest was in the middle of, as on the board.
+    void resetSD() { _sd.ResetInterface(); }
 
     // --- Disk II (5.25" floppy) emulation ----------------------------------
 
@@ -204,6 +210,8 @@ public:
     {
         if (drive < 0 || drive > 1) return false;
 
+        const unsigned int length = bytes["length"].as<unsigned int>();
+        if (length == 0 || length > WozFile::MaxFileSize) return false;
         std::vector<uint8_t> v = convertJSArrayToNumberVector<uint8_t>(bytes);
         if (v.empty()) return false;
 
@@ -238,31 +246,118 @@ public:
 
     // --- execution ---------------------------------------------------------
 
-    // Execute up to maxSteps instructions, ticking both VIAs once per CPU cycle
-    // so timer NMIs (delivered synchronously from VIA::Tick) fire. Mirrors the
-    // host run loop, which always Steps and never honours waitForInterrupt.
+    // Execute up to maxSteps instructions. Kept for headless tools and Max speed.
     int run(int maxSteps)
     {
-        CPU* cpu  = _vm->GetCPU();
-        VIA* via1 = _vm->GetVIA1();
-        VIA* via2 = _vm->GetVIA2();
+        _breakpointHit = false;
         int cycles = 0;
         for (int i = 0; i < maxSteps; i++)
         {
-            uint8_t c = cpu->Step();
-            cycles += c;
-            _cycles += c;
-            for (uint8_t k = 0; k < c; k++)
+            if (breakpointAtPC())
             {
-                via1->Tick();
-                via2->Tick();
+                _breakpointHit = true;
+                break;
             }
-            _vm->GetPS2Keyboard()->ProcessKeys((uint32_t)_cycles);
+            cycles += stepOnce();
         }
         return cycles;
     }
 
-    bool waiting() { return _vm->GetCPU()->waitForInterrupt; }
+    // Execute whole instructions until at least cycleBudget cycles have elapsed.
+    // The browser carries the final instruction's overshoot into its next budget.
+    int runCycles(int cycleBudget)
+    {
+        _breakpointHit = false;
+        if (cycleBudget <= 0) return 0;
+
+        int cycles = 0;
+        do
+        {
+            if (breakpointAtPC())
+            {
+                _breakpointHit = true;
+                break;
+            }
+            cycles += stepOnce();
+        } while (cycles < cycleBudget);
+        return cycles;
+    }
+
+    // Execute exactly one instruction even if the current PC has a breakpoint.
+    int step()
+    {
+        _breakpointHit = false;
+        return stepOnce();
+    }
+
+    bool addBreakpoint(int addr)
+    {
+        if (addr < 0 || addr > 0xFFFF) return false;
+        _breakpoints[(size_t)addr] |= BREAKPOINT_UNCONDITIONAL;
+        return true;
+    }
+
+    bool addMappedBreakpoint(int addr, int mapping)
+    {
+        if (addr < 0 || addr > 0xFFFF
+            || mapping < 0 || mapping >= (int)MemoryReadMapping::Count)
+        {
+            return false;
+        }
+        _breakpoints[(size_t)addr] |=
+            (uint8_t)(1u << ((unsigned int)mapping + 1u));
+        return true;
+    }
+
+    bool removeBreakpoint(int addr)
+    {
+        if (addr < 0 || addr > 0xFFFF) return false;
+        _breakpoints[(size_t)addr] = 0;
+        return true;
+    }
+
+    void clearBreakpoints()
+    {
+        _breakpoints.fill(0);
+        _breakpointHit = false;
+    }
+
+    bool hasBreakpoint(int addr)
+    {
+        return addr >= 0 && addr <= 0xFFFF && _breakpoints[(size_t)addr] != 0;
+    }
+
+    bool breakpointHit() { return _breakpointHit; }
+
+    bool waiting()
+    {
+        CPU* cpu = _vm->GetCPU();
+        return cpu->waitForInterrupt || cpu->stopped;
+    }
+    bool irqAsserted() { return _vm->IRQAsserted(); }
+
+    // --- system speaker + Mockingboard audio -------------------------------
+
+    bool enableAudio(int sampleRate)
+    {
+        if (sampleRate < 0) return false;
+        return _vm->EnableAudio((uint32_t)sampleRate);
+    }
+
+    void disableAudio()
+    {
+        _vm->DisableAudio();
+    }
+
+    val drainAudio()
+    {
+        std::vector<float> audio = _vm->DrainAudio();
+        if (audio.empty())
+        {
+            return val::global("Float32Array").new_(0);
+        }
+        return val(typed_memory_view(audio.size(), audio.data())).call<val>("slice");
+    }
 
     // --- keyboard ----------------------------------------------------------
 
@@ -273,10 +368,33 @@ public:
         _vm->WriteData(0xC000, (uint8_t)(0x80 | toupper(ascii & 0x7F)));
     }
 
+    // --- SNES gamepads ------------------------------------------------------
+
+    bool setGamepadState(int controller, int pressedButtons)
+    {
+        if (controller < 0 || controller >= (int)SNESGamepads::CONTROLLER_COUNT
+            || pressedButtons < 0 || pressedButtons > 0xFFFF)
+        {
+            return false;
+        }
+        return _vm->SetGamepadState(
+            (uint8_t)controller, (uint16_t)pressedButtons);
+    }
+
     // --- direct memory access ---------------------------------------------
 
     void poke(int addr, int value) { _vm->GetData()[addr & 0xFFFF] = (uint8_t)(value & 0xFF); }
     int  peek(int addr)            { return _vm->GetData()[addr & 0xFFFF]; }
+    int  peekMapped(int addr)      { return _vm->PeekData((uint16_t)(addr & 0xFFFF)); }
+    int  memoryMapping(int addr)
+    {
+        if (addr < 0 || addr > 0xFFFF) return -1;
+        return (int)_vm->GetMemoryReadMapping((uint16_t)addr);
+    }
+    bool romVisible(int addr)
+    {
+        return addr >= 0 && addr <= 0xFFFF && _vm->IsROMVisible((uint16_t)addr);
+    }
 
     // Bus-level access that runs through the full memory map (soft switches,
     // ACIA/VIA, Disk II, language-card banking). Use this to drive
@@ -285,7 +403,11 @@ public:
     void writeBus(int addr, int value) { _vm->WriteData((uint16_t)(addr & 0xFFFF), (uint8_t)(value & 0xFF)); }
 
     // Set the program counter (e.g. to launch a freshly loaded program).
-    void setPC(int addr) { _vm->GetCPU()->PC = (uint16_t)(addr & 0xFFFF); }
+    void setPC(int addr)
+    {
+        _vm->GetCPU()->PC = (uint16_t)(addr & 0xFFFF);
+        _breakpointHit = false;
+    }
 
     // --- serial log (optional) --------------------------------------------
 
@@ -362,6 +484,26 @@ public:
     }
 
 private:
+    bool breakpointAtPC()
+    {
+        CPU* cpu = _vm->GetCPU();
+        const uint8_t configured = _breakpoints[(size_t)cpu->PC];
+        if (configured == 0 || !_vm->WillExecuteCurrentInstruction()) return false;
+        if (configured & BREAKPOINT_UNCONDITIONAL) return true;
+
+        const unsigned int mapping =
+            (unsigned int)_vm->GetMemoryReadMapping(cpu->PC);
+        return (configured & (uint8_t)(1u << (mapping + 1u))) != 0;
+    }
+
+    int stepOnce()
+    {
+        const uint8_t cycles = _vm->Step();
+        _cycles += cycles;
+        _vm->GetPS2Keyboard()->ProcessKeys((uint32_t)_cycles);
+        return cycles;
+    }
+
     // Video RAM accessors. Hires page 1 = $2000, page 2 = $4000; text/lores
     // page 1 = $400, page 2 = $800. These regions are always plain RAM.
     inline uint8_t hiresByte(int page, uint16_t laddr)
@@ -513,12 +655,16 @@ private:
 
     uint64_t _cycles        = 0;
     uint64_t _lastDiskCycle = 0;
+    static constexpr uint8_t BREAKPOINT_UNCONDITIONAL = 0x01;
+    std::array<uint8_t, 0x10000> _breakpoints = {};
+    bool _breakpointHit = false;
 
     SDCard _sd;     // bit-banged SPI micro-SD card (sparse-backed image)
 };
 
 EMSCRIPTEN_BINDINGS(badger6502)
 {
+    constant("MAX_WOZ_FILE_SIZE", WozFile::MaxFileSize);
     class_<WebVM>("WebVM")
         .constructor<>()
         .function("reset",        &WebVM::reset)
@@ -527,14 +673,31 @@ EMSCRIPTEN_BINDINGS(badger6502)
         .function("loadFont",     &WebVM::loadFont)
         .function("loadSD",       &WebVM::loadSD)
         .function("sdReadCount",  &WebVM::sdReadCount)
+        .function("resetSD",      &WebVM::resetSD)
         .function("insertDisk",   &WebVM::insertDisk)
         .function("removeDisk",   &WebVM::removeDisk)
         .function("diskPresent",  &WebVM::diskPresent)
         .function("run",          &WebVM::run)
+        .function("runCycles",    &WebVM::runCycles)
+        .function("step",         &WebVM::step)
+        .function("addBreakpoint", &WebVM::addBreakpoint)
+        .function("addMappedBreakpoint", &WebVM::addMappedBreakpoint)
+        .function("removeBreakpoint", &WebVM::removeBreakpoint)
+        .function("clearBreakpoints", &WebVM::clearBreakpoints)
+        .function("hasBreakpoint", &WebVM::hasBreakpoint)
+        .function("breakpointHit", &WebVM::breakpointHit)
         .function("waiting",      &WebVM::waiting)
+        .function("irqAsserted",  &WebVM::irqAsserted)
+        .function("enableAudio",  &WebVM::enableAudio)
+        .function("disableAudio", &WebVM::disableAudio)
+        .function("drainAudio",   &WebVM::drainAudio)
         .function("keyDown",      &WebVM::keyDown)
+        .function("setGamepadState", &WebVM::setGamepadState)
         .function("poke",         &WebVM::poke)
         .function("peek",         &WebVM::peek)
+        .function("peekMapped",   &WebVM::peekMapped)
+        .function("memoryMapping", &WebVM::memoryMapping)
+        .function("romVisible",   &WebVM::romVisible)
         .function("readBus",      &WebVM::readBus)
         .function("writeBus",     &WebVM::writeBus)
         .function("setPC",        &WebVM::setPC)

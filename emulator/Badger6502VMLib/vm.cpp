@@ -32,6 +32,11 @@ VM::VM(bool bTestMode)
 VM::~VM()
 {
 	delete _cpu;
+	delete _acia;
+	delete _gamepads;
+	delete _via1;
+	delete _mockingboard;
+	delete _pPS2;
 	pal_freeromdisk(&_romdisk);
 }
 
@@ -40,7 +45,8 @@ void VM::Init()
 	_cpu = new CPU(this);
 	_acia = new ACIA(this);
 	_via1 = new VIA(this);
-	_via2 = new VIA(this);
+	_gamepads = new SNESGamepads(*_via1);
+	_mockingboard = new Mockingboard();
 	_pPS2 = new PS2Keyboard(this);
 	srand(*(unsigned int*)(void*)this);
 
@@ -66,17 +72,121 @@ void VM::Reset()
 	_page2 = false;
 	_mixed = false;
 	_lores = false;
+	_nmiPending = false;
+	_via1IRQAsserted = false;
+	_speakerLevel = false;
+	_audioSampleAccumulator = 0;
+	_audio.clear();
+	_speakerDcSum = 0.0f;
+	_speakerDcPosition = 0;
+	for (float& sample : _speakerDcBuffer)
+	{
+		sample = 0.0f;
+	}
 
 	_cpu->Reset();
+	_acia->Reset();
 	_pPS2->Reset();
 	_via1->Reset();
-	_via2->Reset();
+	_gamepads->Reset();
+	_mockingboard->Reset();
 }
 
 void VM::Run()
 {
-	_cpu->Reset();
-	_cpu->Run();
+	Reset();
+	while (true)
+	{
+		Step();
+	}
+}
+
+bool VM::IRQAsserted() const
+{
+	return _acia->IRQAsserted() || _mockingboard->IRQAsserted();
+}
+
+bool VM::WillExecuteCurrentInstruction() const
+{
+	if (_cpu->stopped || _nmiPending)
+		return false;
+
+	const bool irq = IRQAsserted();
+	if (irq && !_cpu->flags.bits.I)
+		return false;
+
+	return !_cpu->waitForInterrupt || irq;
+}
+
+void VM::UpdateVIA1NMI()
+{
+	const bool asserted = _via1->IRQAsserted();
+	if (asserted && !_via1IRQAsserted)
+	{
+		_nmiPending = true;
+	}
+	_via1IRQAsserted = asserted;
+}
+
+void VM::SignalVIA1Pin(VIA::Pins pin)
+{
+	_via1->SignalPin(pin);
+	UpdateVIA1NMI();
+}
+
+bool VM::SetGamepadState(uint8_t controller, uint16_t pressedButtons)
+{
+	return _gamepads->SetState(controller, pressedButtons);
+}
+
+void VM::TickDevices(uint32_t cycles)
+{
+	for (uint32_t i = 0; i < cycles; ++i)
+	{
+		_via1->Tick();
+		_gamepads->UpdatePortB(_via1->GetPortBOutput());
+		UpdateVIA1NMI();
+		_mockingboard->Tick();
+		TickAudio();
+	}
+}
+
+uint8_t VM::Step()
+{
+	const bool irq = IRQAsserted();
+
+	if (_cpu->stopped)
+	{
+		TickDevices(1);
+		return 1;
+	}
+
+	if (_cpu->waitForInterrupt)
+	{
+		if (!_nmiPending && !irq)
+		{
+			TickDevices(1);
+			return 1;
+		}
+		_cpu->waitForInterrupt = false;
+	}
+
+	uint8_t cycles = 0;
+	if (_nmiPending)
+	{
+		_nmiPending = false;
+		cycles = _cpu->NonMaskableInterrupt();
+	}
+	else if (irq && !_cpu->flags.bits.I)
+	{
+		cycles = _cpu->MaskableInterrupt(false);
+	}
+	else
+	{
+		cycles = _cpu->Step();
+	}
+	TickDevices(cycles);
+	return cycles;
 }
 
 PS2Keyboard* VM::GetPS2Keyboard()
@@ -99,9 +209,88 @@ VIA* VM::GetVIA1()
 	return _via1;
 }
 
-VIA* VM::GetVIA2()
+Mockingboard* VM::GetMockingboard()
 {
-	return _via2;
+	return _mockingboard;
+}
+
+bool VM::EnableAudio(uint32_t sampleRate)
+{
+	if (sampleRate < 8000 || sampleRate > 192000)
+	{
+		return false;
+	}
+
+	_audioEnabled = true;
+	_audioSampleRate = sampleRate;
+	_audioSampleAccumulator = 0;
+	_audio.clear();
+	_audio.reserve((size_t)sampleRate / 5);
+
+	const float speakerInput = _speakerLevel ? 1.0f : 0.0f;
+	_speakerDcSum = speakerInput * (float)SPEAKER_DC_BUFFER_LENGTH;
+	_speakerDcPosition = 0;
+	for (float& sample : _speakerDcBuffer)
+	{
+		sample = speakerInput;
+	}
+	return true;
+}
+
+void VM::DisableAudio()
+{
+	_audioEnabled = false;
+	_audioSampleRate = 0;
+	_audioSampleAccumulator = 0;
+	_audio.clear();
+}
+
+std::vector<float> VM::DrainAudio()
+{
+	std::vector<float> result;
+	result.swap(_audio);
+	if (_audioEnabled)
+	{
+		_audio.reserve((size_t)_audioSampleRate / 5);
+	}
+	return result;
+}
+
+float VM::SampleSpeaker()
+{
+	const float input = _speakerLevel ? 1.0f : 0.0f;
+	_speakerDcSum -= _speakerDcBuffer[_speakerDcPosition];
+	_speakerDcSum += input;
+	_speakerDcBuffer[_speakerDcPosition] = input;
+	_speakerDcPosition =
+		(_speakerDcPosition + 1) & (SPEAKER_DC_BUFFER_LENGTH - 1);
+	return (input - (_speakerDcSum / (float)SPEAKER_DC_BUFFER_LENGTH))
+		* SPEAKER_GAIN;
+}
+
+void VM::TickAudio()
+{
+	if (!_audioEnabled)
+	{
+		return;
+	}
+
+	_audioSampleAccumulator += (uint64_t)_audioSampleRate * PHI2_DIVISOR;
+	if (_audioSampleAccumulator < VGA_DOT_CLOCK_HZ)
+	{
+		return;
+	}
+
+	_audioSampleAccumulator -= VGA_DOT_CLOCK_HZ;
+	const size_t maximumSamples = (size_t)_audioSampleRate * 2;
+	if (_audio.size() + 2 > maximumSamples)
+	{
+		return;
+	}
+
+	const float speaker = SampleSpeaker();
+	_audio.push_back(_mockingboard->Sample(0) + speaker);
+	_audio.push_back(_mockingboard->Sample(1) + speaker);
 }
 
 void VM::SetTestMode(bool mode)
@@ -125,7 +314,7 @@ void VM::DoSoftSwitches(uint16_t address, bool write)
 	switch (address)
 	{
 	case MM_SS_KEYBD_STROBE:
-		_via1->SignalPin(VIA::CB1);
+		SignalVIA1Pin(VIA::CB1);
 #if defined(PLATFORM_WEB)
 		// Apple II semantics: any access to $C010 clears the keyboard strobe
 		// (bit 7 of $C000). The Windows/Pico hosts manage this differently, so
@@ -135,7 +324,11 @@ void VM::DoSoftSwitches(uint16_t address, bool write)
 		break;
 
 	case MM_SS_JOYSTICK:
-		_via1->SignalPin(VIA::CB2);
+		SignalVIA1Pin(VIA::CB2);
+		break;
+
+	case MM_SS_SPEAKER:
+		_speakerLevel = !_speakerLevel;
 		break;
 
 	case MM_SS_GRAPHICS:
@@ -284,12 +477,62 @@ void VM::DoSoftSwitches(uint16_t address, bool write)
 	{
 		if (CallbackSetSoftSwitches)
 		{
-			if (address != 0xC070 && address != 0xC030) // skip joystick and speaker for now
+			if (address != MM_SS_JOYSTICK)
 			{
 				CallbackSetSoftSwitches(address, _graphics, _page2, _mixed, _lores);
 			}
 		}
 	}
+}
+
+MemoryReadMapping VM::GetMemoryReadMapping(uint16_t address) const
+{
+	if (address >= MM_BASIC_START && address <= MM_BASIC_END && _basicbank)
+	{
+		return MemoryReadMapping::BasicROM;
+	}
+
+	if (address >= MM_ROM_START && address <= MM_ROM_END && _bank_read)
+	{
+		if (address < 0xE000)
+		{
+			return _bank_page1
+				? MemoryReadMapping::LanguageCardBank1
+				: MemoryReadMapping::LanguageCardBank2;
+		}
+		return MemoryReadMapping::LanguageCardHigh;
+	}
+
+	return MemoryReadMapping::Primary;
+}
+
+uint8_t VM::PeekData(uint16_t address) const
+{
+	switch (GetMemoryReadMapping(address))
+	{
+	case MemoryReadMapping::BasicROM:
+		return _basic[address - MM_BASIC_START];
+	case MemoryReadMapping::LanguageCardBank1:
+		return _bank1_d000[address - 0xD000];
+	case MemoryReadMapping::LanguageCardBank2:
+		return _bank2_d000[address - 0xD000];
+	case MemoryReadMapping::LanguageCardHigh:
+		return _bank_e000[address - 0xE000];
+	default:
+		break;
+	}
+
+	return _data[address];
+}
+
+bool VM::IsROMVisible(uint16_t address) const
+{
+	const MemoryReadMapping mapping = GetMemoryReadMapping(address);
+	return (address >= MM_BASIC_START && address <= MM_BASIC_END
+			&& mapping == MemoryReadMapping::BasicROM)
+		|| (address >= MM_DISKROM_START && address <= MM_DISKROM_END)
+		|| (address >= MM_ROM_START && address <= MM_ROM_END
+			&& mapping == MemoryReadMapping::Primary);
 }
 
 uint8_t VM::ReadData(uint16_t address)
@@ -336,7 +579,14 @@ uint8_t VM::ReadData(uint16_t address)
 	else if (address >= MM_VIA1_START && address <= MM_VIA1_END)
 	{
 		// VIA1
-		return _via1->ReadRegister(address & 0xF);
+		result = _via1->ReadRegister(address & 0xF);
+		UpdateVIA1NMI();
+		return result;
+	}
+	else if (address >= MM_MOCKINGBOARD_VIA1_START
+		&& address <= MM_MOCKINGBOARD_VIA2_END)
+	{
+		return _mockingboard->Read(address);
 	}
 	else if (address >= MM_ROMDISK_START && address <= MM_ROMDISK_END)
 	{
@@ -354,39 +604,11 @@ uint8_t VM::ReadData(uint16_t address)
 	}
 	else if (address >= MM_ROM_START && address <= MM_ROM_END)
 	{
-		if (_bank_read) // read RAM
-		{
-			if (address >= 0xD000 && address < 0xE000)
-			{
-				if (_bank_page1)
-				{
-					return _bank1_d000[address - 0xD000];
-				}
-				else
-				{
-					return _bank2_d000[address - 0xD000];
-				}
-			}
-			else if (address >= 0xE000 && address <= 0xFFFF)
-			{
-				return _bank_e000[address - 0xE000];
-			}
-		}
-		else
-		{
-			return _data[address];
-		}
+		return PeekData(address);
 	}
 	else if (address >= MM_BASIC_START && address <= MM_BASIC_END)
 	{
-		if (_basicbank)
-		{
-			return _basic[address - MM_BASIC_START];
-		}
-		else
-		{
-			return _data[address];
-		}
+		return PeekData(address);
 	}
 	else
 	{
@@ -506,6 +728,13 @@ void VM::WriteData(uint16_t address, uint8_t byte)
 	{
 		// VIA1
 		_via1->WriteRegister(address & 0xF, byte);
+		_gamepads->UpdatePortB(_via1->GetPortBOutput());
+		UpdateVIA1NMI();
+	}
+	else if (address >= MM_MOCKINGBOARD_VIA1_START
+		&& address <= MM_MOCKINGBOARD_VIA2_END)
+	{
+		_mockingboard->Write(address, byte);
 	}
 	else if (address >= MM_ROMDISK_START && address <= MM_ROMDISK_END)
 	{
@@ -532,24 +761,6 @@ void VM::WriteData(uint16_t address, uint8_t byte)
 
 	}
 #if 0
-	else if (address >= MM_AUDIO_START && address <= MM_AUDIO_END)
-	{
-		switch(address & 0xF)
-		{
-			case 0:
-				_duration = byte;
-				break;
-			case 1:
-				_pitch = byte;
-				break;
-			case 3:
-				if (CallbackAudio)
-				{
-					CallbackAudio(_duration, _pitch);
-				}
-				break;
-		}
-	}
 	else if (address >= MM_FILE_START && address <= MM_FILE_END)
 	{
 		std::string filename = "";

@@ -4,7 +4,13 @@
 ;   * Generic falling-block stacker in a 10 x 20 well.
 ;   * Controls: Left/Right arrows or A/D move, Up/W rotates, Down/S drops,
 ;     Q quits.  SPACE restarts after game over.
+;   * SNES gamepad: D-pad Left/Right move, Down soft-drops, Up / A / B rotate,
+;     SELECT quits, START restarts after game over.  The pad is read from the
+;     ROM's GAMEPAD1 ($CEE0) table, refreshed by touching PTRIG ($C070) which
+;     raises the VIA CB2 edge -> NMI pad-scan.  Browser USB/Bluetooth pads use
+;     this same VIA serial path.
 ;   * The well contents live in RAM; the text screen is rendered from that model.
+;   * Gravity starts at ~0.8 s/cell at native 1x, speeding up every five lines.
 ;
 ; Build / run:
 ;   node codegen/tools/asm6502.mjs emulator/AICodeGen/blocks/blocks.s \
@@ -17,6 +23,25 @@ KBD      = $C000
 KBDSTRB  = $C010
 TXTSET   = $C051
 LOWSCR   = $C054
+
+; ---- SNES gamepad (serviced by the ROM's VIA CB2 -> NMI pad scan) ----
+; Touch PTRIG to trigger a refresh; the ROM then fills GAMEPAD1 with one byte
+; per button (1 = pressed).  Source of truth: ebadger/msbasic (branch
+; newboard_a2), badger6502_extra.s.
+PTRIG     = $C070       ; RW: strobe -> CB2 edge -> NMI -> ROM scans the pads
+JOYMODE   = $CE15       ; ROM joystick mode (0 = SNES pads)
+GAMEPAD1  = $CEE0       ; 16 bytes; GAMEPAD1+offset = 1 while that button is down
+PAD_B     = 0
+PAD_SEL   = 2
+PAD_START = 3
+PAD_UP    = 4
+PAD_DOWN  = 5
+PAD_LEFT  = 6
+PAD_RIGHT = 7
+PAD_A     = 8
+GP_RATE   = 180         ; read_key calls between pad polls (repeat rate / latency)
+DAS_INIT  = 4           ; pad polls a direction is held before it auto-shifts
+DAS_REP   = 2           ; pad polls between auto-shifts once repeating (tunable)
 
 ; ---- glyphs (normal video = ascii | $80) ----
 BLANK    = $A0          ; ' '
@@ -36,15 +61,13 @@ FLOOR_R  = 22
 SCOREH   = $0411
 SCORET   = $0412
 SCOREO   = $0413
-LVLT     = $0419        ; level tens / ones digits
+LVLT     = $0419
 LVLO     = $041A
 
 ; ---- pacing ----
-;   Gravity period (ml_wait iterations per row) comes from PACE_TBL, indexed by
-;   the current level.  Level rises with lines cleared, so the fall speeds up.
-DLY      = 60           ; inner busy-delay per keyboard poll
-LINES_PER_LEVEL = 5     ; cleared lines needed to advance one level
-MAXLVL   = 15           ; fastest level (also PACE_TBL's last index)
+LINES_PER_LEVEL = 5
+MAXLVL   = 15
+DLY      = 110
 SEED0    = $A5A5
 
 ; ---- game model ----
@@ -74,9 +97,13 @@ scanC    = $1E
 copyR    = $1F
 score    = $20
 gover    = $21
-level    = $22
-gravL    = $23          ; 16-bit gravity countdown (iterations left this row)
-gravH    = $24
+gcntL    = $28          ; (2) 16-bit gravity countdown
+gcntH    = $29
+gpPoll   = $2A          ; gamepad poll throttle countdown
+gpRot    = $2B          ; gamepad rotate edge latch (1 = rotate held last poll)
+gpHDir   = $2C          ; gamepad horizontal latch (0 none, 1 left, 2 right)
+gpHDas   = $2D          ; gamepad horizontal auto-shift (DAS) countdown
+level    = $2E
 
         .org $0800
 
@@ -91,6 +118,7 @@ start:
         lda TXTSET
         lda LOWSCR
         lda KBDSTRB
+        stz JOYMODE            ; ensure the ROM scans SNES pads (not the mouse)
         lda #<SEED0
         sta seedL
         lda #>SEED0
@@ -99,21 +127,30 @@ start:
 play:
         jsr init_game
 main_loop:
-        jsr reload_grav
+        lda level
+        asl a
+        tax
+        lda PACE_TBL-2,x
+        sta gcntL
+        lda PACE_TBL-1,x
+        sta gcntH
 ml_wait:
         jsr read_key
+        lda gover
+        bne ml_over            ; soft-drop topped the well out
         jsr tiny_delay
-        lda gravL
+        lda gcntL
         bne ml_declo
-        dec gravH
+        dec gcntH
 ml_declo:
-        dec gravL
-        lda gravL
-        ora gravH
+        dec gcntL
+        lda gcntL
+        ora gcntH
         bne ml_wait
         jsr gravity_step
         lda gover
         beq main_loop
+ml_over:
         jmp game_over
 
 ; ---------------------------------------------------------------------------
@@ -126,6 +163,10 @@ init_game:
         lda #1
         sta level
         stz gover
+        lda #GP_RATE
+        sta gpPoll
+        stz gpRot
+        stz gpHDir
         jsr spawn_piece
         jsr render_all
         rts
@@ -134,6 +175,14 @@ init_game:
 ; read_key : non-blocking keyboard poll.
 ; ---------------------------------------------------------------------------
 read_key:
+        dec gpPoll
+        bne rk_kbd
+        lda #GP_RATE
+        sta gpPoll
+        jsr read_pad
+rk_kbd:
+        lda gover               ; a pad soft-drop this poll may have topped out --
+        bne rk_none             ; don't act on the keyboard on a dead board
         lda KBD
         bpl rk_none
         and #$7F
@@ -212,6 +261,87 @@ rk_rot:
         rts
 
 ; ---------------------------------------------------------------------------
+; read_pad : poll the SNES gamepad (throttled by read_key via gpPoll).  Touch
+; PTRIG so the ROM refreshes GAMEPAD1, then act on the buttons.  Left/Right use
+; auto-shift (DAS): a tap moves one cell, a hold repeats after a short delay.
+; Down soft-drops fast while held; rotate is edge-detected via gpRot so one
+; press = one turn; SELECT quits.
+;
+; A D-pad should not report LEFT+RIGHT or UP+DOWN simultaneously, so those
+; impossible combinations are rejected defensively.  A disconnected pad reads
+; all-zero.
+; ---------------------------------------------------------------------------
+read_pad:
+        lda PTRIG               ; strobe -> CB2 -> NMI -> ROM fills GAMEPAD1
+        lda GAMEPAD1 + PAD_LEFT
+        and GAMEPAD1 + PAD_RIGHT
+        bne rp_done             ; both L+R held -> invalid, ignore this poll
+        lda GAMEPAD1 + PAD_UP
+        and GAMEPAD1 + PAD_DOWN
+        bne rp_done             ; both U+D held -> invalid, ignore this poll
+        ; ---- horizontal move with auto-shift (DAS) ------------------------
+        ; X = held direction (0 none / 1 left / 2 right; L+R already rejected).
+        ; A fresh press moves one cell and arms DAS_INIT; holding waits that
+        ; delay then shifts every DAS_REP polls -- so a tap = one cell.
+        ldx #0
+        lda GAMEPAD1 + PAD_LEFT
+        beq rp_ckr
+        ldx #1
+rp_ckr:
+        lda GAMEPAD1 + PAD_RIGHT
+        beq rp_hdir
+        ldx #2
+rp_hdir:
+        cpx gpHDir
+        bne rp_hnew             ; direction changed (release, press, or L<->R)
+        cpx #0
+        beq rp_down             ; still nothing held -> no horizontal move
+        dec gpHDas
+        bne rp_down             ; holding, but not time to auto-shift yet
+        lda #DAS_REP
+        sta gpHDas
+        bra rp_hmove
+rp_hnew:
+        stx gpHDir              ; latch the new direction (may be 0 = released)
+        cpx #0
+        beq rp_down
+        lda #DAS_INIT
+        sta gpHDas              ; move once now, then hold DAS_INIT before repeat
+rp_hmove:
+        cpx #1
+        bne rp_hright
+        jsr rk_left
+        bra rp_down
+rp_hright:
+        jsr rk_right
+rp_down:
+        lda GAMEPAD1 + PAD_DOWN
+        beq rp_nd
+        jsr gravity_step        ; soft drop
+        lda gover
+        bne rp_done             ; topped out during the soft drop
+rp_nd:
+        lda GAMEPAD1 + PAD_UP
+        ora GAMEPAD1 + PAD_A
+        ora GAMEPAD1 + PAD_B
+        beq rp_rotup            ; no rotate button held -> release the latch
+        lda gpRot
+        bne rp_quitchk          ; still held -> do not auto-repeat rotation
+        lda #1
+        sta gpRot
+        jsr rk_rot
+        bra rp_quitchk
+rp_rotup:
+        stz gpRot
+rp_quitchk:
+        lda GAMEPAD1 + PAD_SEL
+        bne rp_quit
+rp_done:
+        rts
+rp_quit:
+        jmp quit
+
+; ---------------------------------------------------------------------------
 ; gravity_step : move down if possible; otherwise lock, clear rows, respawn.
 ; ---------------------------------------------------------------------------
 gravity_step:
@@ -232,7 +362,6 @@ gravity_step:
 gs_lock:
         jsr lock_piece
         jsr clear_lines
-        jsr update_level
         jsr spawn_piece
         lda gover
         bne gs_over
@@ -365,6 +494,17 @@ cl_drop:
         inc score
         bra cl_loop
 cl_done:
+        lda score
+        ldx #1
+ul_loop:
+        cmp #LINES_PER_LEVEL
+        bcc ul_done
+        sbc #LINES_PER_LEVEL
+        inx
+        cpx #MAXLVL
+        bcc ul_loop
+ul_done:
+        stx level
         rts
 
 row_full:
@@ -443,9 +583,28 @@ game_over:
         ldx #12
         ldy #6
         jsr puts
+        lda #GP_RATE            ; seed the pad-poll throttle for the wait loop
+        sta gpPoll
 go_wait:
-        lda KBD
-        bpl go_wait
+        lda KBD                 ; keyboard is checked every spin (no NMI cost)
+        bmi go_key
+        dec gpPoll              ; only strobe PTRIG every GP_RATE spins so the NMI
+        bne go_wait             ;   pad scan can't pin the CPU or hammer the latch
+        lda #GP_RATE
+        sta gpPoll
+        lda PTRIG               ; refresh the pad (-> CB2 -> NMI -> ROM scan)
+        lda GAMEPAD1 + PAD_LEFT
+        and GAMEPAD1 + PAD_RIGHT
+        bne go_wait             ; invalid opposing directions -> ignore pad
+        lda GAMEPAD1 + PAD_UP
+        and GAMEPAD1 + PAD_DOWN
+        bne go_wait
+        lda GAMEPAD1 + PAD_START
+        bne go_restart          ; START = play again
+        lda GAMEPAD1 + PAD_SEL
+        bne quit                ; SELECT = quit
+        bra go_wait
+go_key:
         and #$7F
         sta KBDSTRB
         cmp #$20
@@ -467,7 +626,6 @@ render_all:
         jsr render_well
         jsr draw_active
         jsr draw_score
-        jsr draw_level
         rts
 
 draw_board:
@@ -656,58 +814,16 @@ ds_td:
         pla
         ora #$B0
         sta SCOREO
-        rts
-
-; ---------------------------------------------------------------------------
-; draw_level : render the current level as two decimal digits on row 0.
-; ---------------------------------------------------------------------------
-draw_level:
         lda level
-        ldx #0
-dl_t:
+        ldx #$B0
         cmp #10
-        bcc dl_td
+        bcc dl_ones
         sbc #10
         inx
-        bra dl_t
-dl_td:
-        pha
-        txa
-        ora #$B0
-        sta LVLT
-        pla
+dl_ones:
+        stx LVLT
         ora #$B0
         sta LVLO
-        rts
-
-; ---------------------------------------------------------------------------
-; update_level : level = 1 + min(score / LINES_PER_LEVEL, MAXLVL-1), capped.
-; ---------------------------------------------------------------------------
-update_level:
-        lda score
-        ldx #1
-ul_loop:
-        cmp #LINES_PER_LEVEL
-        bcc ul_done
-        sbc #LINES_PER_LEVEL
-        inx
-        cpx #MAXLVL
-        bcc ul_loop
-        ldx #MAXLVL
-ul_done:
-        stx level
-        rts
-
-; ---------------------------------------------------------------------------
-; reload_grav : load this row's gravity countdown from PACE_TBL[level].
-;   Larger counts = slower fall; the table shrinks as the level rises.
-; ---------------------------------------------------------------------------
-reload_grav:
-        ldx level
-        lda PACE_TBL_L,x
-        sta gravL
-        lda PACE_TBL_H,x
-        sta gravH
         rts
 
 ; ---------------------------------------------------------------------------
@@ -810,12 +926,9 @@ WELLRH: .byte >WELL,>(WELL+10),>(WELL+20),>(WELL+30),>(WELL+40)
         .byte >(WELL+100),>(WELL+110),>(WELL+120),>(WELL+130),>(WELL+140)
         .byte >(WELL+150),>(WELL+160),>(WELL+170),>(WELL+180),>(WELL+190)
 
-; gravity countdown (ml_wait iterations per row) by level 1..MAXLVL.  index 0 is
-; unused (level is 1-based).  ~0.80 s/row at level 1 down to ~0.09 s/row at 15.
-PACE_TBL_L: .byte <1948,<1948,<1699,<1475,<1275,<1101,<951,<802
-            .byte <677,<577,<478,<403,<328,<278,<229,<179
-PACE_TBL_H: .byte >1948,>1948,>1699,>1475,>1275,>1101,>951,>802
-            .byte >677,>577,>478,>403,>328,>278,>229,>179
+; Keyboard-poll iterations per row, levels 1-15, including throttled SNES scans.
+PACE_TBL: .word 1700,1483,1287,1113,961,830,700,591
+          .word 504,417,352,286,243,200,156
 
 SHAPE_L: .byte <sh_o0,<sh_o1,<sh_o2,<sh_o3,<sh_i0,<sh_i1,<sh_i2,<sh_i3
          .byte <sh_t0,<sh_t1,<sh_t2,<sh_t3,<sh_s0,<sh_s1,<sh_s2,<sh_s3
@@ -856,7 +969,6 @@ sh_j1: .byte 0,1, 1,1, 2,1, 2,2
 sh_j2: .byte 1,0, 1,1, 1,2, 2,0
 sh_j3: .byte 0,0, 0,1, 1,1, 2,1
 
-msg_status: .byte "BLOCK DROP SCORE:000 LVL:01 A/D W/S Q", 0
+msg_status: .byte "BLOCK DROP SCORE:000 LVL:01 AD/WS Q +PAD", 0
 msg_over:   .byte "**** GAME OVER ****", 0
 msg_again:  .byte "SPACE = PLAY AGAIN     Q = QUIT", 0
-
