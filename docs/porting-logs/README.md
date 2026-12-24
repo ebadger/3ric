@@ -37,6 +37,51 @@ below as working on the physical machine.
 | [Clue](clue.md) (2026-12-02) | The crack loader stays; ProDOS `READ_BLOCK`/`WRITE_BLOCK` become SD reads of the two images, and `$D370` has to be 1 in both language-card banks | Converter, loader and shim tests on synthetic cards (read, read-modify-write, both drives, two cluster sizes, refusals); WASM boot of the original disks through the hires intro, a key into the relocated main, and Start New Game past the module load; a played game, the board, saves, joystick and the physical board are open |
 | [Defender](defender.md) (2026-12-02) | The one BRUN is the whole game; the fire hook has to leave the compare flags in the status register, because a pushed copy sits where `RTS` reads the return address | Converter and glue tests; WASM play of the original disk through the hires title, a started wave, a climb and a pad shot; a finished wave and the physical board are open |
 | [Shamus](shamus.md) (2026-12-02) | The boot file is a language-card snapshot and a trampoline, not the game; record the bank around the copy, and put the monitor back under the bell | Converter and glue tests on a synthetic card (snapshot, game, vectors, a wrong snapshot); WASM play of the original disk through the difficulty menu into room 0; a cleared room, the paddles and the physical board are open |
+| [Prince of Persia](#prince-of-persia-on-stock-3ric) | Run the auxiliary-bank game as the primary program, and bring whole sprites in from SD instead of emulating an extra 64 KiB | Native and WASM startup and movement, staged level starts, save/reload and final palace route; physical board and a continuous playthrough remain open |
+
+### Prince of Persia on stock 3RIC
+
+Use the original IIc+ 3.5-inch release identified in
+[`ROM-SOFTWARE.md`](../../specs/ROM-SOFTWARE.md). Despite the `.2MG` suffix
+it contains raw blocks, not a `2IMG` header. The only ProDOS file is the
+bootstrap. Its 128 KiB check is real: game logic executes in auxiliary
+memory while the main bank supplies two screens, a renderer and art.
+
+```powershell
+node codegen\tools\port-prince.mjs "D:\Disks\Prince of Persia.2MG" D:\Converted
+```
+
+Copy `D:\Converted\PRINCE` to the root of a FAT32 micro-SD card. Keep
+`POP0800.PRG`, `PRINCE.DAT` and `PRINCE.SAV` together. The converter
+refuses an existing output folder so it cannot erase a save. The PRG
+alone is not playable. Power up and enter:
+
+```text
+CD PRINCE
+BRUN POP0800.PRG 0800
+```
+
+The title is visible while the rest loads. **Return** or **Start** plays,
+**I** runs the opening animation, **Ctrl-L** resumes. Try the D-pad and a
+face button for careful steps, grabs and swordplay. Keyboard controls and
+card requirements are in [system status](../../status/SYSTEM-STATUS.md).
+
+The converter relocates one contiguous chunk of logic, including the
+split pointers to HUD and story data. Page 2 is the only display: restore
+the previous frame's saved rectangles before drawing the next one. The
+original blitter even rewrites its own bank-switch operands, so the port
+redirects the **high** byte of each store to private scratch. Packing each
+sprite wholly inside one sector makes a miss cost one read. The speaker
+player borrows eight cache slots, leaving seven for the art still being
+drawn during a cue. The animated chamber scenes run their original scripts;
+the title and ending use converted four-color pictures instead of double
+hi-res. The automatic demo loop is omitted.
+
+Set `PRINCE_DISK` to the image path and run `node codegen\tools\port-prince.test.mjs`
+after building `web`. The two opening checks compare every displayed byte
+against the original, excluding only hi-res screen holes. The save test
+uses the game's built-in early-level advance, and the final route **starts**
+from a level-14 fixture. Neither is a claim to have beaten the game.
 
 ## Scope and evidence
 
@@ -55,7 +100,7 @@ this directory: Dirt Bike is free software (GNU GPL v3), and since 2026-10-22 it
 notice and source pointers in `emulator/Data/sd-card/`.
 
 Historical patchers and runbooks named in the four September logs are **not present
-in this checkout**. The newer Archon, Ultima V, Ultima I, Ultima II, Ultima III, Wizardry I, Dirt Bike, Spy vs Spy II, Jungle Hunt, Pitstop II, Sargon III, Chessmaster 2000, Conan, Clue, Temple of Apshai, Lemonade Stand, Defender and Shamus experiments include their own
+in this checkout**. The newer Archon, Ultima V, Ultima I, Ultima II, Ultima III, Wizardry I, Dirt Bike, Spy vs Spy II, Jungle Hunt, Pitstop II, Sargon III, Chessmaster 2000, Conan, Clue, Temple of Apshai, Lemonade Stand, Defender, Shamus and Prince of Persia experiments include their own
 converters and tests, but none of the original or converted game data (apart from Dirt Bike's card, above). Local commit IDs identify retained development history;
 they may not be reachable from `origin` or available in a fresh clone. They are
 intentionally not GitHub commit links. The offsets, transformations, hashes, and

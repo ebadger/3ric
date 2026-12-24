@@ -81,6 +81,8 @@ pwsh codegen\tools\port-ultima1.native.ps1  # Ultima I pad glue: real PS/2 frame
 & $node codegen\tools\port-wizardry1.test.mjs # Wizardry I block driver on ROM DOS + SD, 3 cluster layouts (WIZ1_DISKS = real disks)
 pwsh codegen\tools\port-wizardry1.native.ps1  # Wizardry I resident through the native PS/2 harness (MSVC)
 & $node codegen\tools\port-dirtbike.test.mjs  # Dirt Bike SD files, pads, Apple II speed on ROM DOS (DIRTBIKE_DSK = real disk)
+& $node codegen\tools\port-prince.test.mjs    # Prince of Persia on stock DOS (PRINCE_DISK = original IIc+ image)
+pwsh codegen\tools\port-ultima5.native.ps1 -Resident codegen\patches\sevencities\resident.s  # shared bank-safe PS/2 handler
 ```
 
 C++ CPU unit tests (`emulator/Badger6502VMTest`, MSTest): **Test → Run All Tests** in
@@ -335,6 +337,19 @@ secrets. Nothing to configure and nothing to commit. (The only "secret" is the s
   returns to the DOS. WASM play covered the title, the menu, a race, the saved setting
   and a staged record; no board trial yet. See
   [`docs/porting-logs/dirt-bike.md`](../docs/porting-logs/dirt-bike.md).
+- **Prince of Persia (stock 64 KiB, experimental):**
+  `node codegen\tools\port-prince.mjs <original.2MG> <out>` creates a new
+  `PRINCE\` folder from the 819,200-byte IIc+ release. Keep both local. Copy
+  the whole folder to FAT32; at `>` use `CD PRINCE` then `BRUN POP0800.PRG 0800`.
+  The title appears while loading. Press Return or Start to play, I for the
+  intro, or Ctrl-L to resume. Either pad: D-pad, face button for action,
+  Start pause/resume, Select time. Keyboard: J/L left/right, I/K up/down,
+  U/O diagonal jumps, M stop, F action, A toggle held action, Esc pause,
+  Space time, Ctrl-A retry, Ctrl-R title, Q DOS. Ctrl-G saves from level 3;
+  keep `PRINCE.SAV` when replacing a card folder. `PRINCE.DAT` must be
+  contiguous; if refused, recopy to a card with enough contiguous space.
+  New rooms and uncached sprites can pause for SD reads. Not on the public
+  card; no physical playthrough claimed. See [the porting guide](../docs/porting-logs/README.md#prince-of-persia-on-stock-3ric).
 - **Disk II spin-up gap:** after the motor stops, the emulated drive gives no data for
   one second after motor-on, so Apple Pascal disks report error 9 between slow
   accesses (recorded in `EMULATOR.md`; not changed).
