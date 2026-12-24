@@ -116,6 +116,24 @@ client-side so GitHub Pages can host it as static files.
   downloads are aborted, reported visibly, and startup controls are released in
   cleanup so a failed launch can be reset or replaced without a page reload.
   An embedded **Restart** retries the configured WOZ URL when no disk has loaded.
+- **Non-resetting disk swap:** the ordinary workbench's **Swap .woz** picker replaces
+  drive 1's media through the existing `insertDisk(0, bytes)` bridge call. Unlike
+  **Insert .woz** / **Boot Disk**, it does not reload ROM, reset/run the CPU, change
+  RAM/banks, clear queued input, or alter speed, audio or debugger pause/breakpoints.
+  Use it at a game's disk prompt, then confirm in the game. The picker participates
+  in startup/reset control disabling and shares boot's WOZ2/header/8 MiB guards;
+  oversized files are rejected before reading. Cancellation is a no-op; both file
+  read and insertion failures are visible and allow retrying the same file.
+  A parser rejection can eject the previous media, so the error tells the user to
+  reinsert it. Swapping does not replace the cached boot disk used by embedded
+  **Restart**, change ordinary **Reset**, or add floppy writes, saving or disk export.
+  User-triggered reset, boot, insert, swap, SD mount, PRG load and Assemble & Run
+  share one busy guard spanning their asynchronous reads and VM changes. Related
+  controls are disabled until the active action completes or fails; attempted
+  overlapping actions (including Ctrl/Cmd+Enter) are rejected visibly, not queued.
+  A rejected action cannot release another action's guard. Automatic startup
+  remains sequential and blocks user actions until it finishes. This prevents a
+  delayed file read or disk download from replacing a later action's media/state.
 - **Micro-SD card at power-on, and Mount SD:** the ROM mounts a card only at reset, then
   starts its DOS shell (`>`). The workbench therefore loads the card (`data/sd.v2.sparse`,
   in parallel with the ROM) before its first power-on, so typing `DIR` or
@@ -443,6 +461,9 @@ re-seed + resetSD() + reset → ROM mounts the card, DOS ">" → queued CD FOLDE
 → strobe-aware keyboard → ROM DOS FLOAD → the program (Dirt Bike: its resident's FLOAD/OWRITE
 on the card)`.
 
+Disk swap: `Swap .woz file picker -> checked local bytes -> insertDisk(0, bytes) ->
+existing guest disk-read routine`, with the running machine otherwise preserved.
+
 Embedding: `host iframe URL -> embed presentation + selected launch target -> browser
 fetch of WOZ (normal CORS) -> bootDisk/loadRom/insertDisk -> queued MON then C600G ->
 shared Disk II/65C02 -> framebuffer/audio -> aspect-preserving player`. Fullscreen:
@@ -496,6 +517,7 @@ on the emulator whether it succeeds, is blocked, or 404s.
 | USB/Bluetooth gamepads | Shipped | Two stable player slots through the standard Gamepad API and shared SNES/VIA peripheral; covered by browser-mapping, serial-protocol, and ROM-table tests. |
 | Disk II WOZ boot + micro-SD DOS shell | Shipped | **Boot Disk** / **Mount SD** buttons; the workbench powers on with the card mounted. |
 | Dirt Bike SD card + `?brun=` launch | Implemented | The shipped card holds only Dirt Bike (GPL v3, credited in the footer); `?brun=DIRTBIKE/DIRTBIKE.PRG` boots it through the ROM DOS; Mount SD powers on again with the card. `web/test_sd.cjs` (card listing, writes, `BRUN` to the title), `web/test_embed.cjs` (power-on mount, the link to the title, embedded launch/Restart, a restart mid-load, refused paths, failed loads) and `codegen/tools/make-sd-card.test.mjs` (the card against its sources) run in the Pages build. |
+| Non-resetting Disk II swap | Implemented | Separate workbench **Swap .woz** control; `test_embed.cjs` covers live CPU/RAM/bank/input/audio/debugger preservation, readable replacement media, size/format errors, cancellation/retry, unchanged boot/restart behavior, and exclusion of overlapping asynchronous machine actions. |
 | Embeddable/fullscreen player + automatic WOZ boot | Implemented | `?embed=1` minimal viewport-fitting player; `?woz=` direct disk fetch and real `MON`/`C600G` Disk II boot; shared WOZ2 validation, 8 MiB/30-second limits, cached restart/failed-download retry, and actual markup/CSS assertions alongside real-WASM page tests. |
 | In-browser assembler (Assemble & Run) | Shipped | dual-use `asm6502.mjs`; built-in games, demos, and tutorials; `?src=`. Sample sources fetched with `cache:"no-cache"` (revalidate) so a new deploy isn't masked by the browser cache. |
 | Source debugger | Shipped | Browser-assembled source listing with bank-qualified instruction breakpoints/highlighting, pause/continue, bank-aware step into/over, register and raw-memory inspection, plus lazy ca65 ROM symbol/file:line correlation; covered by `test_debugger.cjs`. |
