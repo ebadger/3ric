@@ -45,6 +45,7 @@ graphics / registers → produce a `.PRG` that also `BRUN`s on real hardware.
 | `port-lemonade.mjs` | Converts the Lemonade Stand DOS 3.3 disk into `LEMONADE.PRG` (`BRUN LEMONADE.PRG 0800`); see `ROM-SOFTWARE.md`. Retokenizes the Applesoft program for the ROM BASIC, rewrites lo-res and monitor calls, and refuses any other disk hash. Game data never enters the repository. |
 | `port-defender.mjs` | Converts the Defender DOS 3.3 disk into `DEFENDER.PRG` (`BRUN DEFENDER.PRG 0800`); see `ROM-SOFTWARE.md`. Replaces the keyboard poll and the fire hook, and paces the attract loop and gameplay slices. Game data never enters the repository. |
 | `port-shamus.mjs` | Converts the Shamus DOS 3.3 disk into a micro-SD `SHAMUS/` folder (`SHAM0800.PRG`, `SNAP.BIN`, `GAME.BIN`); see `ROM-SOFTWARE.md`. Loads the language-card snapshot and the game, and records the bank around the copy. Game data never enters the repository. |
+| `port-carmen.mjs` | Build separate FAT 8.3 folders for World, Europe, Time and Hell from the owner's local distribution archives. Identify supported inputs before unpacking, never extract archive paths to the host, and refuse existing destinations. Only the converter and 65C02 adapters are distributed. See `ROM-SOFTWARE.md`. |
 | `wozedit.mjs` | Node-only checked WOZ2 sector reading/editing, reusing the dual-use `wozgen.mjs` CRC and 6-and-2 codec. Preserves non-edited bitstream and metadata bytes. |
 
 **Platform reference (`codegen/platform/`)** — the generator's machine/human contract:
@@ -101,6 +102,14 @@ screen (decode `$0400`, 40×24 interleaved), graphics (`renderFrame()` RGBA), CP
   the operator `BRUN`s ends with the four-digit load address, leading zeros included
   (`SHAM0800.PRG` at `$0800`). Other files in that folder do not carry an address.
   The contract is in `ROM-SOFTWARE.md`. Folders already listed here keep their shipped names.
+- **Carmen archives.** `node codegen/tools/port-carmen.mjs <educational> <out>` selects
+  `carmenworld1.dsk.gz` + `carmenworld2.dsk.gz`, `Carmen.Europe.SHK`, `CARMENTIME.SDK`
+  and `WHCS.SHK` in the `where_in_*` folders. Passing one of those folders instead
+  builds only that edition. Verify SHA-256 before decoding; `carmen/shrinkit.mjs`
+  handles only the pinned NuFX v3 stored and LZW/2 threads and checks data CRCs.
+  Read the Time disk in ProDOS block order. Assemble `patches/carmen/` and pack
+  modules on 512-byte boundaries; use the same layout for the generated tables,
+  card file size and write limits. Never overwrite a generated folder (it holds saves).
 - The harness runs the **same `badger6502.js/.wasm`** the browser uses — build it first
   (`pwsh web/build.ps1`). Keep the toolchain **dependency-free** (no npm packages).
 - `asm6502.mjs` must stay browser-safe: no static `node:*` imports at module top level, no
@@ -141,6 +150,7 @@ breakpoints and current-PC highlighting.
 
 | Item | Status | Notes |
 |------|--------|-------|
+| Carmen converters | Experimental / emulator-verified | `port-carmen.test.mjs` covers banked cross-sector writes, two cluster sizes, FAT carry, and loader refusals with synthetic data. Set `CARMEN_DISKS` to the parent folder to exercise the four original games through the WASM machine. No media is shipped. |
 | Versioned TTS brief, entry validation and PCM checks | Implemented | Bounded guest calls, PRG/WAV/reports and positive/negative tooling fixtures; human listening/hardware checks remain separate. |
 | `asm6502` assembler + encoding tests | Shipped | dual-use; `asm6502.test.mjs`. |
 | Source listing metadata | Shipped | Each emitted record reports PC, bytes, source line, and instruction/data kind for browser debugging; covered by `asm6502.test.mjs`. |
