@@ -10,8 +10,10 @@ export const VOLUME_BLOCKS = 280;
 const IMAGE_BYTES = VOLUME_BLOCKS * BLOCK;
 const DOS_SECTOR = [0, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 15];
 
-function toBlocks(image, order) {
+export function toBlocks(image, order) {
+  if (image.length !== IMAGE_BYTES) throw new Error(`not a 140 KB 5.25" image (${image.length} bytes)`);
   if (order === "po") return image.slice(0, IMAGE_BYTES);
+  if (order !== "do") throw new Error(`unknown sector order ${order}`);
   const out = new Uint8Array(IMAGE_BYTES);
   for (let b = 0; b < VOLUME_BLOCKS; b++) {
     const track = (b >> 3) * 4096;
@@ -51,7 +53,6 @@ export function readDirectory(blocks) {
 
 /** Read a 143,360-byte image in either sector order. */
 export function readPascalImage(image) {
-  if (image.length !== IMAGE_BYTES) throw new Error(`not a 140 KB 5.25" image (${image.length} bytes)`);
   for (const order of ["do", "po"]) {
     const blocks = toBlocks(image, order);
     const dir = readDirectory(blocks);

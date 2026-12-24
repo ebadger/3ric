@@ -4,7 +4,7 @@
 # A lens is consulted for specialist JUDGMENT in its domain; it is not a hierarchy.
 name: {{LENS_NAME}}
 description: "Chief {{DOMAIN}} for 3ric. Consult for {{WHAT_TO_CONSULT_FOR}}. World-class expertise in {{EXPERTISE_AREAS}}. Do NOT invoke for {{OUT_OF_SCOPE}}."
-# model: claude-opus-4.8        # optional model pin
+# If a model family matters, name it in the description and select at invocation.
 # tools: ["read", "search"]     # narrow tools to the lens's real needs
 ---
 

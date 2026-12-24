@@ -409,6 +409,36 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
     bank 2 around each BIOS call. `$CF00-$CFFF` is reserved for this profile, not a
     general free-RAM declaration. No ROM, VM, web bridge or hardware change.
   - **Acceptance and limits:** see [`docs/porting-logs/wizardry-i.md`](../docs/porting-logs/wizardry-i.md).
+- **Wizardry I-V on ROM DOS:** `codegen/tools/port-wizardry.mjs` prepares a separate
+  `WIZn/` for each supplied release. Copy the folder to a FAT32 card, `CD WIZn`,
+  then `BRUN WIZn0800.PRG 0800` (replace `n` with 1-5). Keep the matching
+  `WIZn.VOL` with the loader and back it up before playing: the game saves there,
+  never to the supplied images. No ROM, emulator, hardware or public card changes.
+  - I-III use the 48 KB `RTSTRP.APPLE` BIOS contract above. Preserve the
+    scenario's block numbers and roster, append the system files under the boot
+    header, and verify the release before any game-specific changes. II and III
+    write only `SCENARIO.DATA`; their block 5 master probes see write protection.
+    III's blank scenario needs ancestors: copy eligible records from the owner's
+    earlier game, without deleting them there. The player still chooses and
+    performs the Rite of Passage. Resolve `SYSTEM.CHARSET` at its relocated block
+    and treat the local volume as the playable duplicate.
+  - IV and V use a different 64 KB boot path: `SYSTEM.INTERP` occupies language-card
+    RAM. Reconstruct the logical Pascal blocks described by `SYSTEM.RELOC` from
+    the supplied sides. Replace Disk II I/O below the game, retaining the
+    interpreter and the games' own save formats. Install the SD driver in place
+    of the floppy routines, preserving the video tables between them. Keep ROM
+    keyboard handling live with RAM mapped. The SD driver must validate its file
+    mapping before writing and refuse out-of-range or protected writes. The
+    checked FAT chain is packed into at most 128 contiguous runs. Unmapped blocks
+    give error 8. Only whole writes inside a single allowed range are accepted:
+    block 0 for the play-copy probe, IV's 44-67 or V's 36-45, 294-295 and 400-401.
+    IV's **Leave Game** must return to a usable DOS prompt instead of running
+    past the top-level Pascal call into I/O space. Its separate sixth-side player
+    runs with `BRUN ANIM0800.PRG 0800` in `WIZ4`. Keep V's Magic Word prompt
+    unchanged; unpack the supplied reference locally as `WIZ5/CODES.TXT` if present.
+  - Acceptance uses the unmodified ROM DOS and SPI SD in the emulator: cold
+    `BRUN`, original screens, interactive play beyond the title, and write/read
+    checks. Do not infer physical-board or full-game coverage from a boot.
 - **Dirt Bike SD-card port:** `codegen/tools/port-dirtbike.mjs` converts the
   DOS 3.3 `DIRTBIKE.dsk` (Arnaud Verhille's Apple II motocross, free software under the
   GNU GPL v3; the `DIRTBIKE` and `TITLE` bodies are SHA-256-checked) into a `DIRTBIKE/`
@@ -1114,6 +1144,7 @@ audio`; the program separately writes its editor and playhead into text video RA
 | Ultima II SD-card port | Experimental / emulator-verified | `codegen/tools/port-ultima2.test.mjs` drives the real loader and DOS 3.3 translator on the ROM DOS with synthetic disks (BLOAD/BRUN/BSAVE, folder switches, exact lengths, register preservation, fail-loud errors); with `U2_DISKS` it plays the original disks through title, character creation and save, the overworld and both patched space disk swaps, plus a D-pad move; SNES pads are covered on the emulated pads with the resident clocking VIA1 port B directly (12-button map on both pads, D-pad repeat after 10 ticks then every 4, pending keys kept, A/X/Y/flags preserved, 30 Hz at 2.1% CPU with no scan or paddle-timer NMIs, IRQs masked during ROM DOS commands, timer off at every error stop). Manual WASM play also covered movement, Z-stats, quit-save, dungeon entry, reloading a saved character and the demo slideshow. No physical-board trial yet; towns/dialogue, combat depth, space flight and the endgame were not played through; the game runs ~1.54x faster than on a 1.02 MHz Apple II. Known issue (shipped by owner decision): `OWRITE` gets the file length, so 4 KB map saves write one extra SD sector; saves need 512-byte clusters. |
 | Ultima III SD-card port | Experimental / emulator-verified | `codegen/tools/port-ultima3.test.mjs` reconstructs a synthetic boot image and drives the real loader/RWTS shim on the ROM DOS (whole-file loads, zero-page load, write and read-back, IOB/flag state); with `U3_DISKS` it plays the original disks through Mockingboard set-up, title, character creation, party, world, Lord British's castle, a dungeon and an autosave resume after reset, and checks the 61.5 Hz music IRQ; the gamepad tick is checked synthetically (buttons type keys, held directions repeat) and SNES Up walks the real party north. Talking, shops, Moongates, the endgame and the physical board (including pad scans alongside PS/2 typing) are open; ROM DOS command failures are not detected (card contents trusted); loads run ~2 KB/s in the emulator (boot ~30 s). |
 | Wizardry I SD-card port | Experimental / emulator-verified | `codegen/tools/port-wizardry1.test.mjs` drives the real loader/resident/shim on the ROM DOS with a synthetic volume on 1-, 8-(fragmented) and 64-sector-cluster cards (reads, writes, errors 8/9/16, NMIs and bank restore, loader refusals), and with `WIZ1_DISKS` plays the original disks from `BRUN` to the training grounds; `port-wizardry1.native.ps1` passes the native PS/2 harness. Manual WASM play reached the tavern (roster write) and the maze. No board trial; combat, deeper levels and a reload after reboot are unverified. Depends on fingerprinted ROM SD/FAT32 internals. |
+| Wizardry I-V series | Experimental / emulator-verified | All five supplied releases reached the maze from ROM DOS. `port-wizardry.test.mjs` covers I-III party and camp, III's Rite of Passage, IV save/leave to DOS/resume and separate animation, and V character creation and roster after reset. V maze entry used the owner's reference manually. No board or full playthrough; see [Wizardry I-V](../docs/porting-logs/wizardry.md). |
 | Dirt Bike SD-card port | Experimental / emulator-verified | `codegen/tools/port-dirtbike.test.mjs` drives the real loader and resident on the ROM DOS with synthetic files: loads by T/S list, a missing file (carry set; a full RAM diff shows nothing written outside the destination), the hall-of-fame write/read-back, both pads, tone/`WAIT`/frame pacing against Apple-style references and the quit to `dos`. With `DIRTBIKE_DSK`, the original disk plays the title, a pad race at Apple II speed (300 frames within 0.5% of an unpaced build's Apple time), the menu's saved input setting across a re-run, and a staged record with initials. No board trial; pads, the no-Mockingboard fallback and a full race are unverified. The shipped card (`emulator/Data/sd.zip`) carries the port: `codegen/tools/make-sd-card.test.mjs` checks it is the upstream release plus exactly these patches, built by the committed loader and resident (and, with `DIRTBIKE_DSK`, rebuilds it byte for byte); `web/test_sd.cjs` boots it to the title; `?brun=DIRTBIKE/DIRTBIKE.PRG` plays it on the web page. |
 | Spy vs Spy II SD-card port | Experimental / emulator-verified | `codegen/tools/port-svs2.test.mjs` drives the real loader and sector shim on the ROM DOS with a synthetic disk at 512-byte and 4 KB clusters (both language-card banks, an unaligned chunk, one odd logical sector, and missing, fragmented, ROM and wrong-disk refusals). With `SVS2_DSK`, the original disk reaches the Island Caper overlay, switches to full hires, and keeps executing. A played level, the pad map and the physical board are open; requires a contiguous file and the current ROM's SD routines. Spy vs Spy 1 is not loaded. The game runs at the 3RIC clock. See [`docs/porting-logs/spy-vs-spy-ii.md`](../docs/porting-logs/spy-vs-spy-ii.md). |
 | ROM `BLOAD` stores one byte past EOF | Known gap (ROM) | Observed in `fat32_file_read`; programs loading below live data must use `FLOAD 0000 eof-1`. ROM source is not in this repository. |

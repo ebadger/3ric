@@ -6,8 +6,8 @@
 
 name:
 description:
-# Optional: pin a model and tools. Example:
-# model: claude-opus-4.8
+# If a model family matters, name it in the description and select at invocation.
+# Optional tool restrictions:
 # tools: ["read", "search", "edit", "shell"]
 ---
 

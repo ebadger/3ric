@@ -8,27 +8,39 @@
 
 ## The two reviewers
 
-| Agent | File | Vendor |
+| Agent | File | Model family |
 |-------|------|--------|
-| **GPT Reviewer** (`gpt-reviewer`) | `.github/agents/gpt-reviewer.md` | a strong non-primary vendor |
-| **Gemini Reviewer** (`gemini-reviewer`) | `.github/agents/gemini-reviewer.md` | a strong third vendor |
+| **GPT Reviewer** (`gpt-reviewer`) | `.github/agents/gpt-reviewer.md` | GPT |
+| **Gemini Reviewer** (`gemini-reviewer`) | `.github/agents/gemini-reviewer.md` | Gemini |
 
-Both are **pinned** to their model via the `model:` frontmatter key and **structurally
-read-only** (`tools: ["read","search"]` — no `edit`, no shell). They return findings; they
-never touch code and never merge.
+Both are **structurally read-only** (`tools: ["read","search"]` — no `edit`, no shell).
+They work independently and must use different families from **each other**, regardless
+of which model wrote the code. They never touch code or merge.
 
-**Guaranteeing the model pin.** The `model:` frontmatter is the documented way to bind an
-agent to a model, but to stay safe against any invocation path that ignores it, when the
-primary agent invokes a reviewer via the `task` tool it **MUST also pass the `model`
-parameter explicitly**. Belt and suspenders: never let a reviewer silently fall back to
-the primary model — that would destroy the model diversity this whole procedure buys.
+### Choose the model at review time
+
+Keep version IDs and fallback lists out of the agent profiles. **The caller chooses
+the strongest available code-review model in each family on every run.**
+
+1. Check the current account's enabled models in the invoking client's catalog
+   (Copilot CLI: `/model`). Filter by the reviewer's family and required tools.
+2. Prefer the highest coding/reasoning capability tier, then the newest generation
+   within that tier. Prefer the full model over a speed-optimized variant on a tie.
+   Don't rank by price, list order or a previous PR's model IDs.
+3. Pass the selected ID for this invocation only (`model` on `task`, or
+   `copilot --agent <reviewer> --model <selected-id>`). Omitting it can inherit
+   the caller's default. Neither `auto` nor a bare family name ensures diversity.
+4. Confirm the model actually used and record its ID in the PR and scorecard.
+   If a selection is unavailable, refresh the catalog and try the best remaining
+   model **in that family**. If the family is unavailable or can't be verified,
+   report the review as outstanding; don't count a cross-family fallback.
 
 ## The rule (mandatory)
 
 **Before publishing a PR that contains code, the primary agent MUST:**
 
 1. Finish a complete draft implementation (reviewers need a real diff, not a plan).
-2. Invoke **both** reviewers on the diff, **passing the `model` parameter explicitly**.
+2. Invoke **both** reviewers on the diff using the family selection above.
    - The reviewers have **no shell**, so **paste the diff (and point them at the relevant
      spec + tests)** in the prompt.
    - Do **not** feed them your own justification — independence is the point.
@@ -122,8 +134,3 @@ panel proves its worth, a hard gate can come later.
 This is net-new process machinery, which the mission-clock rule tells us to resist. It is
 justified only if it catches real defects. **Review at 30–60 days:** if the panel has not
 caught a material issue the primary missed, **slim or delete it.**
-
-## Changing the models
-
-Edit the `model:` line in each agent file. Use the latest strong reviewer from each
-vendor. Keep the two reviewers on **different vendors** — that diversity is the entire value.

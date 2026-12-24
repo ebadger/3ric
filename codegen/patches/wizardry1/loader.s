@@ -1,7 +1,4 @@
-; Wizardry I for 3RIC - loader (WIZ1.PRG). From the ROM DOS prompt, in the
-; folder that holds WIZ1.PRG and WIZ1.VOL:
-;
-;     BRUN WIZ1.PRG 0800
+; Wizardry for 3RIC - common Pascal volume loader.
 ;
 ; It stands in for the Apple Pascal boot blocks:
 ;   1. checks the ROM: COUT, the NMI proxy the resident shares state with,
@@ -9,20 +6,18 @@
 ;      the glue relies on (sd_readsector, sd_writesector, the cluster->LBA
 ;      code that defines $CC00/$CC04/$CC32, and the directory-entry code
 ;      that defines $CC20 and $CC08);
-;   2. finds WIZ1.VOL (exact size) among the current directory's entries
+;   2. finds the .VOL (exact size) among the current directory's entries
 ;      with sd_readsector - a failed FLOAD does not return cleanly;
 ;   3. installs the resident page at $CF00, fills the (otherwise unused)
 ;      language card with the shim ($E000), the file's cluster table
 ;      (CLTAB, one LBA per cluster, from the FAT chain), the bank
 ;      signatures and the NMI/IRQ vectors, and checks the Pascal volume
 ;      header in block 2 read through the shim;
-;   4. reads the first 45 pages of RTSTRP.APPLE to $9200 through the BIOS
-;      entry the runtime will use, checks and patches the runtime's
-;      DISKREAD/DISKWRITE body, and enters it as the boot block does
-;      (X = $60, ROM selected, JMP ($BEFE)).
+;   4. reads the runtime through the same BIOS entry the game will use,
+;      then hands off to boot48.s (RTSTRP.APPLE) or boot64.s (SYSTEM.INTERP).
 ;
-; Every language-card write happens with the ROM still selected for reads,
-; so an NMI during setup always finds the ROM's vectors.
+; Install the RAM vectors with ROM still selected for reads, so an NMI
+; during setup always finds a valid handler.
 
 COUT        = $FDED
 SETVID      = $FE93
@@ -32,12 +27,8 @@ DATA_START  = $CC04             ; fat32_datastart: LBA of cluster 2
 ROOT_CLUSTER = $CC08            ; fat32_rootcluster
 CD_CLUSTER  = $CC20             ; zp_sd_cd_cluster: current directory (0 = root)
 SPC         = $CC32             ; fat32_sectorspercluster
-BIOS_OP     = $03AC
 VOLBUF      = $4000             ; directory sectors, then block 2 through the shim
 FATBUF      = $4400             ; one FAT sector
-RT_LOAD     = $9200             ; RTSTRP.APPLE load address, 45 pages
-RT_PAGES    = 45
-BIOS_BODY   = $AF31             ; after LDY #op / STY $03AC
 
 PTR         = $00               ; loader zero page
 DST         = $02
@@ -150,7 +141,7 @@ spc_one:
         lda SPC
         dec a
         sta CLMASK_SRC
-        ldx #3                  ; find WIZ1.VOL in the current directory
+        ldx #3                  ; find the volume in the current directory
 fv_cd:
         lda CD_CLUSTER,x
         sta CL,x
@@ -294,7 +285,7 @@ cs_store:
 bad_map:
         jmp bad_vol
 
-map_vol:                        ; CLTAB = LBA of each cluster of WIZ1.VOL
+map_vol:                        ; CLTAB = LBA of each cluster of the volume
         clc                     ; NLEFT = (VOL_BLOCKS + spc - 1) >> SHIFT
         lda #<VOL_BLOCKS
         adc CLMASK_SRC
@@ -358,18 +349,7 @@ map_dec:
         cmp #$F8
         bcc bad_map
 
-        lda #<NMI_ENTRY
-        sta $FFFA
-        lda #>NMI_ENTRY
-        sta $FFFB
-        lda $FFFC               ; ROM reset vector (reads still see ROM)
-        sta $FFFC
-        lda $FFFD
-        sta $FFFD
-        lda #<IRQ_ENTRY
-        sta $FFFE
-        lda #>IRQ_ENTRY
-        sta $FFFF
+        jsr install_vectors
         lda $C082               ; ROM, write-protected: the boot block's state
 
         lda #<VOLBUF            ; block 2 through the shim: the volume header
@@ -385,7 +365,7 @@ dir_chk:
         dex
         bpl dir_chk
 
-        lda #1                  ; DISKREAD(block, 45 pages, $9200, unit 4)
+        lda #1                  ; DISKREAD(RT_BLOCK, RT_PAGES, RT_LOAD, unit 4)
         sta BIOS_OP
         lda #0
         pha                     ; flags
@@ -407,32 +387,7 @@ dir_chk:
         jsr DISK_ENTRY
         txa
         bne bad_rt
-        ldx #rt_sig_end-rt_sig-1
-rt_chk:                         ; BIOS DISKWRITE/DISKREAD bodies and table
-        lda $AF28,x
-        cmp rt_sig,x
-        bne bad_rt
-        dex
-        bpl rt_chk
-        ldx #5
-jt_chk:
-        lda $BDC5,x
-        cmp jt_sig,x
-        bne bad_rt
-        dex
-        bpl jt_chk
-        lda #$4C                ; JMP disk_entry
-        sta BIOS_BODY
-        lda #<DISK_ENTRY
-        sta BIOS_BODY+1
-        lda #>DISK_ENTRY
-        sta BIOS_BODY+2
-
-        ldx #$FF
-        txs
-        ldx #$60                ; boot slot 6, as the Pascal boot block leaves it
-        lda $C082
-        jmp ($BEFE)
+        jmp enter_runtime
 
 bad_vol2:
         ldx #msg_vol-msgs
@@ -453,6 +408,22 @@ f_loop:
         bne f_loop
 f_done:
         brk                     ; BRUN enters with JMP: no return address
+
+; ROM reads, language-card writes. Also needed after copying SYSTEM.INTERP.
+install_vectors:
+        lda #<NMI_ENTRY
+        sta $FFFA
+        lda #>NMI_ENTRY
+        sta $FFFB
+        lda $FFFC
+        sta $FFFC
+        lda $FFFD
+        sta $FFFD
+        lda #<IRQ_ENTRY
+        sta $FFFE
+        lda #>IRQ_ENTRY
+        sta $FFFF
+        rts
 
 ; LBA = DATA_START + (CL - 2) << SHIFT. Carry set if CL is not a data cluster.
 cl_lba:
@@ -641,19 +612,5 @@ cd_loop:
         bne cd_loop
         rts
 
-vol_name:   .text "WIZ1    VOL"
 nmi_proxy:  .byte $EE,$FE,$CA,$2C,$06,$C0,$48,$DA,$4C,$A9,$B6
-rt_sig:     .byte $A0,$02,$D0,$02,$A0,$01,$8C,$AC,$03,$68,$85,$C0
-rt_sig_end:
-jt_sig:     .byte $4C,$28,$AF,$4C,$2C,$AF
-msgs:
-msg_rom:    .byte $8D
-            .text "WIZ1.PRG NEEDS THE 3RIC ROM DOS"
-            .byte $8D,0
-msg_vol:    .byte $8D
-            .text "WIZ1: WIZ1.VOL MISSING OR DAMAGED"
-            .byte $8D,0
-msg_rt:     .byte $8D
-            .text "WIZ1: RTSTRP.APPLE UNEXPECTED"
-            .byte $8D,0
-; The tool appends fptab: start.w, end.w, Fletcher sum1, sum2 per range.
+; The tool appends the runtime handoff, file name, messages and fingerprints.

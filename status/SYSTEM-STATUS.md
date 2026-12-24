@@ -5,7 +5,7 @@
 > no status. Move historical detail to `status/CHANGELOG.md` and deep runbooks to
 > `docs/runbooks/`.
 
-_Last updated: 2026-10-22 — ebadger (via Copilot): Dirt Bike is the SD card; `?brun=` link_
+_Last updated: 2026-12-23 — Wizardry I-V local ROM DOS ports_
 
 ---
 
@@ -79,6 +79,7 @@ pwsh codegen\tools\port-ultima5.native.ps1  # Ultima V resident: real PS/2 frame
 pwsh codegen\tools\port-ultima1.native.ps1  # Ultima I pad glue: real PS/2 frames while the pads are scanned (MSVC)
 & $node codegen\tools\port-ultima2.test.mjs # Ultima II DOS 3.3 translator on ROM DOS (set U2_DISKS to also play the real disks)
 & $node codegen\tools\port-wizardry1.test.mjs # Wizardry I block driver on ROM DOS + SD, 3 cluster layouts (WIZ1_DISKS = real disks)
+& $node codegen\tools\port-wizardry.test.mjs # Wizardry I-V; WIZARDRY_DISKS = parent of wizardry_I through wizardry_V
 pwsh codegen\tools\port-wizardry1.native.ps1  # Wizardry I resident through the native PS/2 harness (MSVC)
 & $node codegen\tools\port-dirtbike.test.mjs  # Dirt Bike SD files, pads, Apple II speed on ROM DOS (DIRTBIKE_DSK = real disk)
 ```
@@ -309,6 +310,14 @@ secrets. Nothing to configure and nothing to commit. (The only "secret" is the s
   checks. WASM play reached the castle, a tavern roster write and the maze; no board
   trial yet. Game data stays local. See
   [`docs/porting-logs/wizardry-i.md`](../docs/porting-logs/wizardry-i.md).
+- **Wizardry I-V (local SD-card ports):** `node codegen\tools\port-wizardry.mjs all <parent> <out>`
+  builds `WIZ1` through `WIZ5` from the owner's five folders. Copy whole folders;
+  for example `CD WIZ3`, then `BRUN WIZ30800.PRG 0800`. Back up the `.VOL` files:
+  they hold the saves. III starts with eligible ancestors copied from I; IV's
+  separate disk-six player is `ANIM0800.PRG`; V uses the corrected E side and the
+  supplied `CODES.TXT` reference. All five reached the maze on the emulated ROM
+  DOS. No physical-board trial or complete playthrough. The public card is
+  unchanged. See the [operator guide](../docs/porting-logs/wizardry.md).
 - **Dirt Bike (SD-card port, experimental; on the web page):** play it at
   <https://ebadger.github.io/3ric/?brun=DIRTBIKE/DIRTBIKE.PRG>. Since 2026-10-22 the
   emulators' micro-SD card (`emulator/Data/sd.zip`, web `data/sd.v2.sparse`) holds only

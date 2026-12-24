@@ -18,7 +18,7 @@ import zlib from "node:zlib";
 import { createHash } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assemble } from "./asm6502.mjs";
-import { BLOCK, VOLUME_BLOCKS, codeSegments, readPascalImage } from "./wizardry1/pascal.mjs";
+import { BLOCK, codeSegments, readPascalImage } from "./wizardry1/pascal.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const patchDir = path.join(root, "codegen", "patches", "wizardry1");
@@ -136,13 +136,17 @@ export function combineVolumes(boot, scenario) {
   return { blocks, total, files, shift, base };
 }
 
-export function applyPatches(vol) {
+export function applyPatches(vol, patches = PATCHES) {
   const applied = [];
-  for (const p of PATCHES) {
+  for (const p of patches) {
     const f = vol.files.find((x) => x.name === p.file);
     if (!f) throw new Error(`patch target ${p.file} not found`);
     const seg = codeSegments(vol.blocks, f.first).find((s) => s.name === p.segment);
     if (!seg) throw new Error(`${p.file} has no segment ${p.segment}`);
+    if (seg.block < f.first + 1 || seg.block * BLOCK + seg.length > f.next * BLOCK
+        || p.offset + p.before.length > seg.length || p.before.length !== p.after.length
+        || (p.target && p.target.offset + p.target.bytes.length > seg.length))
+      throw new Error(`invalid patch span in ${p.file}/${p.segment}`);
     const at = seg.block * BLOCK + p.offset;
     const actual = Array.from(vol.blocks.subarray(at, at + p.before.length));
     if (p.target) {
@@ -194,42 +198,70 @@ function asmBytes(bytes) {
 
 const CLTAB = 0xf000;           // cluster table in language-card high RAM
 
-/** Assemble resident, shim and loader into WIZ1.PRG. */
-export function buildLoader({ volBlocks, rtBlock, wrFirst, wrEnd, dirSig, fingerprints = romFingerprints() }) {
+/** Assemble the shared SD loader. The later SYSTEM.INTERP occupies the language card. */
+export function buildLoader({ volBlocks, rtBlock, wrFirst, wrEnd, dirSig, fingerprints = romFingerprints(),
+    name = "WIZ1", interp = null, writable = [[wrFirst, wrEnd]] }) {
   if (!dirSig || dirSig.length < 1 || dirSig.length > 26) throw new Error("dirSig: the first bytes of block 2 (volume header)");
+  if (!/^[A-Z0-9]{1,8}$/.test(name)) throw new Error("invalid volume file name");
+  if (interp && interp.bytes.length !== 52 * 256) throw new Error("expected 52 pages of SYSTEM.INTERP");
+  if (writable.length > 63 || writable.some(([first, end]) => !Number.isInteger(first) || !Number.isInteger(end)
+      || first < 0 || first >= end || end > volBlocks || interp?.holes.some(b => first <= b && b < end)))
+    throw new Error("invalid writable blocks");
   const sym = (name, v) => `${name} = $${v.toString(16)}\n`;
-  const resident = assemble(sym("BANKSIG_VALUE", BANKSIG_VALUE) + sym("SHIM_DISK", 0xe000)
-    + fs.readFileSync(path.join(patchDir, "resident.s"), "utf8"));
+  const source = (file) => fs.readFileSync(path.join(patchDir, file), "utf8") + "\n";
+  const bank1 = interp ? 0 : BANKSIG_VALUE;
+  const resident = assemble(sym("BANKSIG_VALUE", bank1) + sym("SHIM_DISK", 0xe000) + source("resident.s"));
   const r = resident.symbols;
   if (resident.org !== 0xcf00 || resident.bytes.length > 0x100) throw new Error("resident exceeds $CF00-$CFFF");
   if ((r.NMI_ENTRY & 255) === 0xbb) throw new Error("resident NMI entry low byte matches the ROM vector");
 
+  const common = sym("BIOS_OP", interp ? r.RESIDENT_END : 0x03ac) + sym("DISK_ENTRY", r.DISK_ENTRY)
+    + sym("VOL_BLOCKS", volBlocks) + sym("CLTAB", CLTAB);
+  const late = interp ? sym("RUNS", 0xe2b0) + sym("LAST_RUN", 0xe5b0) : "";
+  const words = (values) => values.length ? `        .word ${values.join(",")}\n` : "";
   const shim = assemble(sym("ROM_SD", r.ROM_SD) + sym("SD_VEC", r.SD_VEC) + sym("DISK_ERR", r.DISK_ERR)
-    + sym("VOL_BLOCKS", volBlocks) + sym("WR_FIRST", wrFirst) + sym("WR_END", wrEnd) + sym("CLTAB", CLTAB)
-    + fs.readFileSync(path.join(patchDir, "shim.s"), "utf8") + "\nshim_end:\n");
+    + sym("BLKBUF", interp ? 0xc800 : 0xd000) + common + source("shim.s")
+    + `writes:\n${words(writable.flat())}writes_end:\n`
+    + (interp ? late + source("bios64.s") + `code_end:\n        .org $E291\nholes:\n${words(interp.holes)}holes_end:\n` : "")
+    + "shim_end:\n");
   const s = shim.symbols;
   if (shim.org !== 0xe000 || s.SHIM_END > CLTAB) throw new Error("shim overlaps the cluster table");
+  if (interp && (r.RESIDENT_END > 0xcfff || s.CODE_END > 0xe261 || s.SHIM_END > s.RUNS))
+    throw new Error("SYSTEM.INTERP adapter overlaps the video tables or FAT map");
   if (CLTAB + 4 * volBlocks > 0xff00) throw new Error("cluster table could overlap the vectors");
   const shimPages = Math.ceil(shim.bytes.length / 256);
 
   const fp = [];
   for (const [a, b, s1, s2] of fingerprints) fp.push(a & 255, a >> 8, b & 255, b >> 8, s1, s2);
+  const [sum1, sum2] = interp ? fletcher(interp.bytes) : [];
+  const handoff = interp
+    ? late + sym("RT_LOAD", 0x8c00) + sym("RT_PAGES", 52) + sym("RT_SUM1", sum1) + sym("RT_SUM2", sum2)
+      + sym("SL_MAP", s.SL_MAP) + sym("MAP_RUN", s.MAP_RUN) + sym("INTERP_DISK", s.INTERP_DISK)
+      + sym("DISK_BODY", interp.diskBody) + source("boot64.s")
+    : sym("RT_LOAD", 0x9200) + sym("RT_PAGES", RT_PAGES) + source("boot48.s");
+  const messages = `
+vol_name: .text "${name.padEnd(8)}VOL"
+msgs:
+msg_rom:  .byte $8D,"${name} NEEDS THE 3RIC ROM DOS",$8D,0
+msg_vol:  .byte $8D,"${name}.VOL MISSING OR DAMAGED",$8D,0
+msg_rt:   .byte $8D,"${interp ? "SYSTEM.INTERP" : "RTSTRP.APPLE"} UNEXPECTED",$8D,0
+${interp ? 'msg_frag: .byte $8D,"VOLUME TOO FRAGMENTED",$8D,0' : ""}
+`;
   const loaderSrc = (resSrc) => {
     const shimSrc = resSrc + 0x100;
-    return sym("RES_SRC", resSrc) + sym("SHIM_SRC", shimSrc) + sym("SHIM_END_SRC", shimSrc + shimPages * 256)
+    return common + sym("RES_SRC", resSrc) + sym("SHIM_SRC", shimSrc) + sym("SHIM_END_SRC", shimSrc + shimPages * 256)
       + sym("CLSHIFT_SRC", shimSrc + s.CLSHIFT - 0xe000) + sym("CLMASK_SRC", shimSrc + s.CLMASK - 0xe000)
-      + sym("NMI_ENTRY", r.NMI_ENTRY) + sym("IRQ_ENTRY", r.IRQ_ENTRY) + sym("DISK_ENTRY", r.DISK_ENTRY)
-      + sym("BANKSIG_VALUE", BANKSIG_VALUE) + sym("BANK2SIG_VALUE", BANK2SIG_VALUE)
-      + sym("RT_BLOCK", rtBlock) + sym("VOL_BLOCKS", volBlocks) + sym("CLTAB", CLTAB) + sym("FP_BYTES", fp.length)
-      + sym("DIRSIG_LEN", dirSig.length)
-      + fs.readFileSync(path.join(patchDir, "loader.s"), "utf8") + `\nfptab:\n${asmBytes(fp)}\ndirsig:\n${asmBytes(dirSig)}\n`
+      + sym("NMI_ENTRY", r.NMI_ENTRY) + sym("IRQ_ENTRY", r.IRQ_ENTRY)
+      + sym("BANKSIG_VALUE", bank1) + sym("BANK2SIG_VALUE", BANK2SIG_VALUE)
+      + sym("RT_BLOCK", rtBlock) + sym("FP_BYTES", fp.length) + sym("DIRSIG_LEN", dirSig.length)
+      + source("loader.s") + handoff + messages + `fptab:\n${asmBytes(fp)}\ndirsig:\n${asmBytes(dirSig)}\n`
       + `vol_bytes:\n${asmBytes([0, 1, 2, 3].map((i) => ((volBlocks * BLOCK) >>> (8 * i)) & 255))}\nloader_end:\n`;
   };
   const sized = assemble(loaderSrc(0x1000));
   const resSrc = (LOADER_ORG + sized.bytes.length + 255) & ~255;
   const loader = assemble(loaderSrc(resSrc));
   if (loader.org !== LOADER_ORG || loader.bytes.length !== sized.bytes.length) throw new Error("loader layout changed");
-  if (resSrc + 0x100 + shimPages * 256 > VOLBUF) throw new Error("WIZ1.PRG would overlap its buffers at $4000");
+  if (resSrc + 0x100 + shimPages * 256 > VOLBUF) throw new Error(`${name} loader would overlap its buffers at $4000`);
 
   const prg = new Uint8Array(resSrc + 0x100 + shimPages * 256 - LOADER_ORG);
   prg.set(loader.bytes, 0);
@@ -238,17 +270,18 @@ export function buildLoader({ volBlocks, rtBlock, wrFirst, wrEnd, dirSig, finger
   return { prg, resident, shim, loader };
 }
 
-/** From the two volumes to { "WIZ1.PRG": bytes, "WIZ1.VOL": bytes }. info gets layout details. */
-export function buildFromDisks({ boot, scenario }, info = {}) {
+/** Build an RTSTRP game; the original single-title CLI keeps the WIZ1.PRG spelling. */
+export function buildFromDisks({ boot, scenario }, info = {}, { name = "WIZ1", patches = PATCHES, addressSuffix = false } = {}) {
   const vol = combineVolumes(boot, scenario);
-  info.patches = applyPatches(vol);
+  info.patches = applyPatches(vol, patches);
   checkScenarioWindows(vol);
   const rt = vol.files.find((f) => f.name === "RTSTRP.APPLE");
   if (!rt || rt.next - rt.first < Math.ceil(RT_PAGES / 2)) throw new Error("RTSTRP.APPLE is shorter than the boot block loads");
-  const [wrFirst, wrEnd] = writableRange(vol);
-  const { prg, resident, shim, loader } = buildLoader({ volBlocks: vol.total, rtBlock: rt.first, wrFirst, wrEnd, dirSig: vol.blocks.slice(2 * BLOCK, 2 * BLOCK + 14) });
+  const data = fileOf(vol, "SCENARIO.DATA");
+  const [wrFirst, wrEnd] = name === "WIZ1" ? writableRange(vol) : [data.first, data.next];
+  const { prg, resident, shim, loader } = buildLoader({ name, volBlocks: vol.total, rtBlock: rt.first, wrFirst, wrEnd, dirSig: vol.blocks.slice(2 * BLOCK, 2 * BLOCK + 14) });
   Object.assign(info, { vol, resident: resident.symbols, shim: shim.symbols, loader: loader.symbols, rtBlock: rt.first, wrFirst, wrEnd });
-  return { "WIZ1.PRG": prg, "WIZ1.VOL": vol.blocks };
+  return { [`${name}${addressSuffix ? "0800" : ""}.PRG`]: prg, [`${name}.VOL`]: vol.blocks };
 }
 
 /**
