@@ -40,10 +40,35 @@ card_done:
         rts
         .org $BF30
         .byte $60               ; DEVNUM: slot 6 drive 1
+irq_entry:
+        pha
+        phx
+        tsx
+        lda $0103,x
+        bit #$10
+        bne software_break
+        ora #4                  ; mask a stray IRQ instead of restarting via $03FE
+        sta $0103,x
+        plx
+        pla
+        rti
+software_break:
+        plx
+        pla
+        jmp ROM_IRQ
         .org $BF98
         .byte $60               ; 64 KB: don't cache modules on a RAM disk
 launch:
         bit $C082
+        ; Risk executes CLI, but its IRQ vector restarts the game. The
+        ; keyboard uses NMI. ROM reset reinitializes the serial port on quit.
+        lda #$7F
+        sta $C40E
+        sta $C48E
+        lda $C102
+        ora #2
+        sta $C102
+        bit $C100
         ldx #0                  ; RISK.SYSTEM copies four pages past its EOF
 workspace:
         stz $2A00,x
@@ -271,14 +296,19 @@ save_lba:
 ; Only the save volume exists at file level. Slot numbers are local to
 ; the adapter; no user-entered name ever becomes a FAT path or an LBA.
 file:
+        lda active              ; Risk opens just one file at a time
+        bmi available
+        lda #$42
+        rts
+available:
         jsr lookup
         ldx cmd
+        cpx #$C8
+        beq open
         cpx #$C0
         beq create
         cmp #0
         bne file_end
-        cpx #$C8
-        beq open
         lda SLOT
         cmp #DIR_SLOT
         beq wrong_type
@@ -304,6 +334,34 @@ wrong_type:
         lda #$4A
         rts
 open:
+        cmp #0
+        beq existing
+        cmp #NO_FILE
+        bne file_end
+        ldx SLOT
+        bmi file_end
+        cpx pending
+        bne file_end
+        cpx #CFG_SLOT
+        beq set_active
+        ldy NAMELEN
+        cpy new_name
+        bne file_end
+match_new:
+        lda (PTR),y
+        and #$7F
+        cmp new_name,y
+        bne no_match
+        dey
+        bne match_new
+        bra set_active
+no_match:
+        lda #NO_FILE
+        rts
+existing:
+        lda #$FF
+        sta pending
+set_active:
         lda SLOT
         sta active
         ldy #5
@@ -328,23 +386,22 @@ create:
         ldx SLOT
         cpx #$FF
         beq full
+        stx pending             ; CREATE is private until WRITE succeeds
         cpx #CFG_SLOT
         bne create_name
-        inc HAS_CONFIG
         lda #0
         rts
 create_name:
-        jsr slot_row
         lda NAMELEN
-        sta (ROW)
+        sta new_name
         tay
 set_name:
         lda (PTR),y
         and #$7F
-        sta (ROW),y
+        sta new_name,y
         dey
         bne set_name
-        tya                     ; publish the name after writing the data
+        tya
         rts
 duplicate:
         lda #$47
@@ -476,6 +533,7 @@ transfer:
         bne data_op
         lda #$FF
         sta active
+        sta pending             ; discard a creation with no successful write
         lda #0
         rts
 bad_ref:
@@ -505,7 +563,11 @@ data_op:
         bcc bad_transfer
         lda cmd
         cmp #WRITE
-        bne count_out
+        beq check_write
+        lda pending
+        bpl bad_transfer        ; never read a deleted slot's old bytes
+        bra count_out
+check_write:
         cpx #2
         beq bad_transfer
         lda (PARAM),y
@@ -552,9 +614,18 @@ advance:
         inc SECTOR
         dec LEFT
         bne game_io
-        lda cmd
-        cmp #WRITE
-        beq commit_names
+        ldx pending
+        bmi done                ; no index change when rewriting an open file
+        jsr slot_row
+        ldy new_name
+publish:
+        lda new_name,y
+        sta (ROW),y
+        dey
+        bpl publish
+        lda #$FF
+        sta pending
+        jmp commit_names
 done:   lda #0
         rts
 list:   jmp directory
@@ -574,6 +645,10 @@ save_config:
         sta CONFIG,y
         dey
         bpl save_config
+        lda #1
+        sta HAS_CONFIG
+        lda #$FF
+        sta pending
 commit_config:
         ldx #0
         lda #>HEADER
@@ -662,6 +737,8 @@ blocks:   .byte 3,1
 cfg_path: .text "/R/RISK.CONFIG"
 dir_path: .text "/R/SAVED"
 active:   .byte $FF
+pending:  .byte $FF
+new_name: .res 16
 caller:   .byte 0
 saved_x:  .byte 0
 saved_y:  .byte 0

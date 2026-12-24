@@ -49,7 +49,9 @@ walks the FAT with `fat32_seekcluster`. Each call returns the cluster's
 first sector at `$B0-$B3` and advances `$CC0C` to the next cluster. Carry
 must be clear after directory I/O; subsequent calls can reuse the FAT
 sector in `$C800` with carry set. The loader checks sizes and chain ends
-and rejects a shared tail. It caches sector addresses at `$F000` and
+and rejects a shared tail. FAT padding can describe sectors past the
+partition, so the loader also bounds clusters by the FAT32 data area in the
+mounted MBR partition. It caches sector addresses at `$F000` and
 `$F400`, so neither file needs contiguous allocation.
 
 The `$BF00` ProDOS entry switches to bank 1 for the adapter at `$E000`.
@@ -58,13 +60,20 @@ would corrupt the game's `$D000-$DFFF` graphics code in bank 2. The
 [Seven Cities resident](../../codegen/patches/sevencities/resident.s)
 handles PS/2 edges and keyboard strobes at `$CF00`. Its bank-1 signature
 `$DFFF=$A5` is distinct from both graphics overlays (`$BF` and `$FF`).
+The loader masks IRQs, then disables both Mockingboard VIAs' interrupts and
+the serial receive interrupt. Risk's IRQ target at `$B487` is a restart, not
+a device handler. A local handler masks stray IRQs while RAM is selected.
+The start/file menu selects ROM, hiding that handler, so its `$84FE` `CLI`
+becomes `SEI`. ROM reset restores serial input on exit.
 The game uses the keyboard, not the Apple mouse-card or paddle probes.
 
 The separate `/R` volume is just the game's file operations. `SAVES.DAT`
 has 98 sectors: configuration in sector 0, a 32-name index in sector 1,
 then three sectors per position. The adapter rebuilds the directory at
 `$9000`, limits transfers to the game's buffers and writes through the
-ROM's `sd_writesector`. No floppy needs formatting; option 6 is disabled,
+ROM's `sd_writesector`. New names stay private until the complete position
+is written; closing a rejected write cannot expose a previous occupant.
+No floppy needs formatting; option 6 is disabled,
 and the adapter rejects raw block writes. Use a healthy, trusted card:
 the checks are not a filesystem repair tool or power-loss protection.
 

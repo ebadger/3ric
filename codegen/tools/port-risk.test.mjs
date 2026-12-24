@@ -30,6 +30,7 @@ function until(vm, pc) {
 // and parameters change between requests; the ROM loads the entire port.
 const stub = assemble(`
         .org $2000
+        cli
         bit $C083
         bit $C083
         lda #$5A
@@ -66,8 +67,25 @@ for (const [sectorsPerCluster, totalSectors] of [[1, 131072], [8, 600000], [64, 
   });
   const { vm } = await harness.boot({ sd });
   launch(vm);
+  until(vm, 0x0800);
+  vm.runCycles(50);
+  for (const via of [0xc400, 0xc480]) {
+    vm.writeBus(via + 14, 0xc0);
+    vm.writeBus(via + 4, 4);
+    vm.writeBus(via + 5, 0);
+  }
+  vm.runCycles(30);
+  assert.ok(vm.irqAsserted(), "Mockingboard interrupt pending during load");
   until(vm, stub.symbols.CALL);
+  assert.equal(vm.irqAsserted(), false, "no pending IRQ after the game's CLI");
+  assert.equal(vm.readBus(0xc102) & 2, 2, "serial receiver IRQ disabled");
   assert.equal(vm.peek(0x40), 0xa5, "Y ran before RISK.SYSTEM");
+  vm.writeBus(0xc40e, 0xc0); // re-enable the expired T1 during play
+  assert.ok(vm.irqAsserted());
+  vm.step();
+  until(vm, stub.symbols.CALL);
+  assert.equal(vm.status() & 4, 4, "stray IRQ masked on return to game");
+  vm.writeBus(0xc40e, 0x7f);
 
   function mli(cmd, params, error = 0) {
     vm.poke(stub.symbols.VERB, cmd);
@@ -116,6 +134,28 @@ for (const [sectorsPerCluster, totalSectors] of [[1, 131072], [8, 600000], [64, 
   mli(0xcc, close);
   mli(0xc1, [1, 0, 0x24]);
   mli(0xc8, open, 0x46);
+
+  // An aborted creation must not republish the deleted slot under a new
+  // name when the next save flushes the directory.
+  path("/R/SAVED/BROKEN");
+  mli(0xc0, [7, 0, 0x24]);
+  mli(0xc8, open);
+  mli(0xcb, [4, 1, 0, 8, 0, 5, 0, 0], 0x27);
+  mli(0xca, data, 0x27);
+  mli(0xcc, close);
+  path("/R/SAVED/NEXT");
+  mli(0xc0, [7, 0, 0x24]);
+  mli(0xc8, open);
+  mli(0xcb, data);
+  mli(0xcc, close);
+  vm.reset();
+  vm.runCycles(3000000);
+  launch(vm);
+  until(vm, stub.symbols.CALL);
+  path("/R/SAVED/BROKEN");
+  mli(0xc8, open, 0x46);
+  path("/R/SAVED/NEXT");
+  mli(0xc8, open);
   vm.delete();
   console.log(`PASS Risk: blocks, banks and last save slot, fragmented ${sectorsPerCluster * 512}-byte clusters`);
 }
@@ -146,6 +186,15 @@ await refusal(synthetic(), /CHECK SAVES/, (sd, e) => sd[e + 11] |= 1); // read-o
 await refusal(synthetic(), /CHECK SAVES/, (sd, e) => sd[e + 28] = 1); // wrong byte length
 await refusal(synthetic(), /CHECK SAVES/, (sd, e) => sd[e + 26]++); // chain one cluster short
 await refusal(synthetic(), /CHECK SAVES/, (sd, e) => sd[e + 21] = 1); // past the FAT
+await refusal(synthetic(), /CHECK SAVES/, (sd, e) => {
+  // End the FAT32 volume just before the last save sector. The FAT still
+  // contains its EOC entry, but the cluster is now in the FAT's padding.
+  const boot = sd.indexOf("MSWIN4.1") - 3;
+  assert.ok(boot > 0);
+  const data = sd.readUInt16LE(boot + 14) + sd[boot + 16] * sd.readUInt32LE(boot + 36);
+  const lastCluster = sd.readUInt16LE(e + 26) + 97;
+  sd.writeUInt32LE(data + lastCluster - 2, boot + 32);
+});
 const shared = synthetic();
 // Give the game's last 98 blocks valid save metadata. Even the right tag
 // and chain length must not authorize a write into RISK.BIN.
@@ -182,6 +231,12 @@ if (process.env.RISK_DSK) {
   assert.match(line(1), /RISK +CONFIGURATION/);
   enter(menu);
   assert.match(line(22), /START GAME/);
+  vm.writeBus(0xc40e, 0xc0);
+  vm.writeBus(0xc404, 4);
+  vm.writeBus(0xc405, 0);
+  vm.runCycles(10000);
+  assert.ok(vm.irqAsserted() && (vm.status() & 4), "menu with ROM selected masks IRQ");
+  vm.writeBus(0xc40e, 0x7f);
   enter(menu);
   assert.match(line(1), /RISK GAME OPTIONS/);
   enter(0x7058);

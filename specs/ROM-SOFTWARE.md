@@ -758,13 +758,18 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
     proxy, looks up both data files in the current directory and maps their
     FAT chains to sector addresses. Require the expected sizes, headers and
     chain lengths; fragmentation is allowed. Reject a read-only save file,
-    cluster numbers outside the FAT, or a save chain sharing the game's
-    last cluster. Use a healthy, trusted card. `RISK.BIN` holds the `Y`
+    cluster numbers outside the FAT or the volume's complete data clusters,
+    or a save chain sharing the game's last cluster. The FAT32 volume must
+    fit the mounted MBR partition. Use a healthy, trusted card. `RISK.BIN` holds the `Y`
     initializer, `RISK.SYSTEM` and the game's ProDOS blocks 8-211 in block
     order. The game's relocated `$B513` loader calls `$BF00` to read each
     block through the ROM's `sd_readsector`. Only language-card bank 1 gets
     the `$D370` success byte: bank 2 holds game code. The Seven Cities
     resident at `$CF00` handles keyboard NMIs and restores the active bank.
+    Mask IRQs during loading and disable ACIA receiver and Mockingboard
+    interrupts during play. Keep IRQs masked when the menu selects ROM;
+    in language-card RAM mask any stray hardware IRQ on return rather
+    than dispatching to Risk's `$03FE` restart routine. Preserve `BRK`.
     Keyboard input through `$C000`/`$C010` drives the original text menus
     and hi-res map; omit the Apple mouse/analog probes and return to the
     ROM on exit. No ROM, VM, bridge, memory-map or hardware change.
@@ -774,7 +779,9 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
     32 length-prefixed names of up to 15 characters. Each slot has three
     sectors of game state (`$0800-$0DFF`), starting at sector 2. Directory
     reads rebuild the game's ProDOS listing; save, restore and delete use
-    the same slot mapping. Only this file can be written, using the ROM's
+    the same slot mapping. A new name or configuration is visible only
+    after a successful write; closing a failed save discards the pending
+    entry. Only this file can be written, using the ROM's
     `sd_writesector`. Raw block writes and floppy formatting are disabled.
     The converter must never replace existing saves. See the [Risk card
     and keyboard guide](../docs/porting-logs/risk.md).

@@ -26,6 +26,7 @@ SAVE_BLOCKS = ${saveBlocks}
 GAME_MAP    = $F000
 SAVE_MAP    = $F400
 SIG_BANK1   = ${r.SIG_BANK1}
+ROM_IRQ     = ${r.IRQ_ENTRY}
 `;
   const shim = assemble(layout + source("risk", "shim.s")
     + `\ngame_tag: .text "${gameTag}"\nsave_tag: .text "${saveTag}"\ntags_end:\n`);
@@ -37,7 +38,7 @@ SIG_BANK1   = ${r.SIG_BANK1}
   const pages = Math.ceil(body.length / 256);
   const loader = assemble(layout + `
 NMI_ENTRY   = ${r.NMI_ENTRY}
-IRQ_ENTRY   = ${r.IRQ_ENTRY}
+IRQ_ENTRY   = ${s.IRQ_ENTRY}
 START_GAME  = ${s.START_GAME}
 SHIM_PAGES  = ${pages}
 ` + source("risk", "loader.s"));
@@ -86,6 +87,8 @@ export function buildFolder(disk) {
 
   const menu = 0x10 * 512 - 0x8000;
   patch(menu + 0x820d, [0x20, 0x72, 0x5b], [0x60]); // never run the Disk II formatter
+  // The menu's CMP $C088,X selects ROM, hiding the adapter's IRQ vector.
+  patch(menu + 0x84fe, [0x58, 0xa5, 0x91], [0x78]); // CLI -> SEI
   function label(text) {
     const bytes = Buffer.from(text);
     bytes[bytes.length - 1] |= 0x80;

@@ -7,6 +7,8 @@ SHIM_SRC     = $0E00
 OPEN_CD      = $ECEA
 FIND_ENTRY   = $E9A0
 SEEK_CLUSTER = $E3EB
+SD_READ      = $E1B9
+DATA_START   = $CC04
 FAT_NAME     = $CD70
 NEXT_CL      = $CC0C
 FAT_SECTORS  = $CC1C
@@ -23,11 +25,12 @@ INDEX        = $06
 COUNT        = $07
 CL_LIMIT     = $08
 GAME_LAST    = $0C
+VOL_SIZE     = $10
+PART_SIZE    = $14
 
         .org $0800
+        sei                     ; no valid IRQLOC until the game installs one
         cld
-        stz $CAFE               ; the NMI proxy must return with BASIC off
-        bit $C007
         stz PTR
         lda #$E1
         sta PTR+1
@@ -76,7 +79,11 @@ fat_entries:
         bcs bad_game
         dex
         bne fat_entries
+        jsr volume_limit
+        bcs bad_game
 
+        stz $CAFE               ; the NMI proxy must return with BASIC off
+        bit $C007
         bit $C081
         bit $C081
         stz $DFFF               ; bank 2, later replaced by the graphics code
@@ -309,6 +316,120 @@ last:   lda NEXT_CL+3
         clc
         rts
 bad_chain:
+        sec
+        rts
+
+; The last FAT sector can describe clusters beyond the volume. Read the
+; same first type-$0C partition as fat32_init (the ROM doesn't retain its
+; extent). Limit the map to full clusters before the FAT32 volume end.
+volume_limit:
+        ldx #3
+zero_lba:
+        stz LBA,x
+        dex
+        bpl zero_lba
+        stz DIRENT
+        lda #$C8
+        sta DIRENT+1
+        jsr SD_READ
+        ldx #0
+partition:
+        lda $C9C2,x
+        cmp #$0C
+        beq partition_found
+        txa
+        clc
+        adc #16
+        tax
+        cpx #64
+        bcc partition
+        rts                     ; carry set: no FAT32 partition
+partition_found:
+        ldy #0
+copy_part:
+        lda $C9C6,x
+        sta LBA,y
+        lda $C9CA,x
+        sta PART_SIZE,y
+        inx
+        iny
+        cpy #4
+        bne copy_part
+        jsr SD_READ
+        sec
+        ldx #0
+        ldy #4
+fits:
+        lda PART_SIZE,x
+        sbc $C820,x             ; BPB_TotSec32
+        inx
+        dey
+        bne fits
+        bcc bad_volume
+        clc
+        ldx #0
+        ldy #4
+volume_end:
+        lda LBA,x
+        adc $C820,x
+        sta VOL_SIZE,x
+        inx
+        dey
+        bne volume_end
+        bcs bad_volume
+        sec
+        ldx #0
+        ldy #4
+data_sectors:
+        lda VOL_SIZE,x
+        sbc DATA_START,x
+        sta VOL_SIZE,x
+        inx
+        dey
+        bne data_sectors
+        bcc bad_volume
+        lda SPC
+divide:
+        lsr a
+        bcs first_cluster
+        lsr VOL_SIZE+3
+        ror VOL_SIZE+2
+        ror VOL_SIZE+1
+        ror VOL_SIZE
+        bra divide
+first_cluster:
+        clc
+        ldx #0
+        ldy #4
+        lda #2                  ; data cluster numbers start at 2
+add_two:
+        adc VOL_SIZE,x
+        sta VOL_SIZE,x
+        lda #0
+        inx
+        dey
+        bne add_two
+        bcs bad_volume
+        ldx #3
+lower_limit:
+        lda CL_LIMIT,x
+        cmp VOL_SIZE,x
+        bcc bounded
+        bne use_volume
+        dex
+        bpl lower_limit
+        bra bounded
+use_volume:
+        ldx #3
+set_limit:
+        lda VOL_SIZE,x
+        sta CL_LIMIT,x
+        dex
+        bpl set_limit
+bounded:
+        clc
+        rts
+bad_volume:
         sec
         rts
 
