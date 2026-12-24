@@ -10,8 +10,7 @@
 ;     raises the VIA CB2 edge -> NMI pad-scan.  Browser USB/Bluetooth pads use
 ;     this same VIA serial path.
 ;   * The well contents live in RAM; the text screen is rendered from that model.
-;   * Gravity is paced by a 16-bit counter (GRAV) tuned for the native ~1.57 MHz
-;     clock (~0.8 s/cell) so the drop is a comfortable classic pace, not too fast.
+;   * Gravity starts at ~0.8 s/cell at native 1x, speeding up every five lines.
 ;
 ; Build / run:
 ;   node codegen/tools/asm6502.mjs emulator/AICodeGen/blocks/blocks.s \
@@ -59,16 +58,15 @@ WALL_R   = 25
 FLOOR_R  = 22
 
 ; ---- score digit positions on row 0 ----
-SCOREH   = $0412
-SCORET   = $0413
-SCOREO   = $0414
+SCOREH   = $0411
+SCORET   = $0412
+SCOREO   = $0413
+LVLT     = $0419
+LVLO     = $041A
 
 ; ---- pacing ----
-; GRAV = wait-loop iterations per gravity step (16-bit).  Each iteration polls the
-; keyboard and burns DLY inner counts, so GRAV*(read_key+tiny_delay) sets the drop
-; interval.  Tuned for a ~0.8 s/cell fall at the native 1.57 MHz clock (the old
-; PACE=45 drop was too fast); the page Speed selector scales it.
-GRAV     = 1700
+LINES_PER_LEVEL = 5
+MAXLVL   = 15
 DLY      = 110
 SEED0    = $A5A5
 
@@ -105,6 +103,7 @@ gpPoll   = $2A          ; gamepad poll throttle countdown
 gpRot    = $2B          ; gamepad rotate edge latch (1 = rotate held last poll)
 gpHDir   = $2C          ; gamepad horizontal latch (0 none, 1 left, 2 right)
 gpHDas   = $2D          ; gamepad horizontal auto-shift (DAS) countdown
+level    = $2E
 
         .org $0800
 
@@ -128,9 +127,12 @@ start:
 play:
         jsr init_game
 main_loop:
-        lda #<GRAV
+        lda level
+        asl a
+        tax
+        lda PACE_TBL-2,x
         sta gcntL
-        lda #>GRAV
+        lda PACE_TBL-1,x
         sta gcntH
 ml_wait:
         jsr read_key
@@ -158,6 +160,8 @@ init_game:
         jsr draw_board
         jsr clear_well
         stz score
+        lda #1
+        sta level
         stz gover
         lda #GP_RATE
         sta gpPoll
@@ -490,6 +494,17 @@ cl_drop:
         inc score
         bra cl_loop
 cl_done:
+        lda score
+        ldx #1
+ul_loop:
+        cmp #LINES_PER_LEVEL
+        bcc ul_done
+        sbc #LINES_PER_LEVEL
+        inx
+        cpx #MAXLVL
+        bcc ul_loop
+ul_done:
+        stx level
         rts
 
 row_full:
@@ -799,6 +814,16 @@ ds_td:
         pla
         ora #$B0
         sta SCOREO
+        lda level
+        ldx #$B0
+        cmp #10
+        bcc dl_ones
+        sbc #10
+        inx
+dl_ones:
+        stx LVLT
+        ora #$B0
+        sta LVLO
         rts
 
 ; ---------------------------------------------------------------------------
@@ -901,6 +926,10 @@ WELLRH: .byte >WELL,>(WELL+10),>(WELL+20),>(WELL+30),>(WELL+40)
         .byte >(WELL+100),>(WELL+110),>(WELL+120),>(WELL+130),>(WELL+140)
         .byte >(WELL+150),>(WELL+160),>(WELL+170),>(WELL+180),>(WELL+190)
 
+; Keyboard-poll iterations per row, levels 1-15, including throttled SNES scans.
+PACE_TBL: .word 1700,1483,1287,1113,961,830,700,591
+          .word 504,417,352,286,243,200,156
+
 SHAPE_L: .byte <sh_o0,<sh_o1,<sh_o2,<sh_o3,<sh_i0,<sh_i1,<sh_i2,<sh_i3
          .byte <sh_t0,<sh_t1,<sh_t2,<sh_t3,<sh_s0,<sh_s1,<sh_s2,<sh_s3
          .byte <sh_z0,<sh_z1,<sh_z2,<sh_z3,<sh_l0,<sh_l1,<sh_l2,<sh_l3
@@ -940,6 +969,6 @@ sh_j1: .byte 0,1, 1,1, 2,1, 2,2
 sh_j2: .byte 1,0, 1,1, 1,2, 2,0
 sh_j3: .byte 0,0, 0,1, 1,1, 2,1
 
-msg_status: .byte "BLOCK DROP  SCORE:000 A/D W/S ROT Q +PAD", 0
+msg_status: .byte "BLOCK DROP SCORE:000 LVL:01 AD/WS Q +PAD", 0
 msg_over:   .byte "**** GAME OVER ****", 0
 msg_again:  .byte "SPACE = PLAY AGAIN     Q = QUIT", 0

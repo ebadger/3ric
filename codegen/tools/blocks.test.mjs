@@ -4,6 +4,7 @@
 //   B) Gravity: the field changes as the active piece descends.
 //   C) Locking: with no key input, pieces settle into the lower well.
 //   D) Line clear hook: a full bottom row is removed, shifted, and scored.
+//   E) Level curve: lock a piece, check the status and time the next row.
 //
 // Run:  node codegen/tools/blocks.test.mjs
 import { assemble } from "./asm6502.mjs";
@@ -83,6 +84,40 @@ const above = rowValues(18);
 ok(bottom.reduce((a, b) => a + (b ? 1 : 0), 0) === 1 && bottom[4] === 1, "row above shifted into cleared bottom row");
 ok(above.every((v) => v === 0), "row above is empty after shift");
 ok(vm.peek(S.SCORE) === 1, `score increased by one (${vm.peek(S.SCORE)})`);
+
+console.log("E) levels: speed up every five lines and cap at 15");
+s.load(bytes, org); // The BRK monitor uses part of the program area as scratch.
+vm.addBreakpoint(S.MAIN_LOOP);
+vm.setPC(S.START);
+vm.runCycles(200_000);
+ok(vm.breakpointHit() && screen()[0].includes("SCORE:000 LVL:01"), "start at level 1");
+let previous = Infinity;
+for (let level = 1; level <= 16; level++) {
+  // A square fills the last two holes. Level 1 stops just short of the first threshold.
+  const lines = level === 1 ? 4 : (level - 1) * 5;
+  clearWell();
+  for (let c = 0; c < 10; c++) if (c !== 4 && c !== 5) vm.poke(S.WELL + 190 + c, 1);
+  vm.poke(S.SCORE, lines - 1);
+  vm.poke(S.CURSHAPE, 0); vm.poke(S.CURROT, 0);
+  vm.poke(S.PIECER, 18); vm.poke(S.PIECEC, 3);
+  vm.poke(S.GCNTL, 1); vm.poke(S.GCNTH, 0);
+  vm.setPC(S.ML_WAIT);
+  vm.runCycles(200_000);
+  const hud = `SCORE:${String(lines).padStart(3, "0")} LVL:${String(Math.min(level, 15)).padStart(2, "0")}`;
+  ok(vm.breakpointHit() && screen()[0].includes(hud), hud);
+  const elapsed = vm.step() + vm.runCycles(2_000_000);
+  const seconds = elapsed / 1_573_437.5;
+  ok(vm.breakpointHit() && vm.peek(S.PIECER) === 1 &&
+    (level <= 15 ? elapsed < previous : Math.abs(elapsed - previous) < 10_000),
+    `row after ${lines} lines: ${seconds.toFixed(3)} s`);
+  if (level === 1) ok(seconds > 0.75 && seconds < 0.9, "gentle initial pace at native 1x");
+  if (level === 15) ok(seconds > 0.075 && seconds < 0.11, "fastest pace at native 1x");
+  previous = elapsed;
+}
+vm.setPC(S.GAME_OVER);
+vm.setGamepadState(0, 1 << S.PAD_START);
+vm.runCycles(300_000);
+ok(vm.breakpointHit() && screen()[0].includes("SCORE:000 LVL:01"), "SNES Start resets speed and score");
 
 console.log(failures === 0 ? "\nALL BLOCKS TESTS PASSED" : `\n${failures} CHECK(S) FAILED`);
 process.exit(failures === 0 ? 0 : 1);

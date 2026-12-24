@@ -22,10 +22,11 @@ interleaved screen layout. The well is kept separately as a 10×20 byte model:
 settled cells render as `#` and the active falling piece as `@`. The seven shapes
 and their rotations are precomputed as four `(dRow,dCol)` cell offsets each (the
 assembler has no multiply), full rows shift the model down and bump the score, and
-a 16-bit Galois LFSR picks the next shape. Gravity is paced by a 16-bit counter
-(`GRAV`) tuned for the emulator's native **1.57 MHz** clock (~0.8 s per cell, a
-classic level-0 pace). **SPACE** restarts after a top-out; **Q** returns to the
-monitor.
+a 16-bit Galois LFSR picks the next shape. The status row shows `LVL:01` at
+the start. Every five cleared lines advance the level, up to `LVL:15`.
+The 16-bit gravity countdown reloads from `PACE_TBL`, tuned for the native
+**1.57 MHz** clock (about 0.8 s per row down to 0.09 s). **SPACE** restarts
+at level 1 after a top-out; **Q** returns to the monitor.
 
 ## Build & test
 
@@ -33,7 +34,7 @@ monitor.
 # assemble
 node codegen/tools/asm6502.mjs emulator/AICodeGen/blocks/blocks.s emulator/AICodeGen/blocks/blocks.prg --org 0x0800
 
-# headless smoke/behaviour test (render, gravity, locking, line-clear hook)
+# headless smoke/behaviour test (render, gravity, locking, line clears, level pacing)
 node codegen/tools/blocks.test.mjs
 ```
 
