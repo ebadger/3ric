@@ -70,6 +70,7 @@ $node = "C:\Users\ebadger\emsdk\node\22.16.0_64bit\bin\node.exe"
 & $node codegen/tools/make-sd-card.test.mjs # the card = Dirt Bike release + converter patches + committed glue (DIRTBIKE_DSK = byte-for-byte rebuild)
 & $node web/test_disk.cjs                # real browser cold boot -> MON -> C600G, with/without SD
 & $node web/test_woz_download.cjs        # Disk II boots, overlap-safe images through 34,560 bytes, size guards
+& $node codegen\tools\patch-ballblazer.test.mjs # asset-free port/loader/input guards; --disk adds actual game coverage
 & $node codegen\tools\port-ultima5.test.mjs # Ultima V shim, pads and music (set U5_DISKS to also boot the real disks)
 & $node codegen\tools\port-ultima3.test.mjs # Ultima III RWTS shim on ROM DOS (set U3_DISKS to also play the real disks)
 
@@ -219,6 +220,12 @@ secrets. Nothing to configure and nothing to commit. (The only "secret" is the s
   `codegen\tools\patch-archon.mjs` creates a separate local WOZ without changing the
   ROM or VM. Native PS/2/LED and WASM board/combat checks pass; hardware confirmation
   remains open. See [`docs/porting-logs/archon.md`](../docs/porting-logs/archon.md).
+- **Ballblazer compatibility candidate:** `codegen\tools\patch-ballblazer.mjs`
+  converts the checked owner-supplied DSK/gzip into a self-booting WOZ with bank-safe
+  keyboard input and both SNES pads. Native PS/2/LED checks and WASM menu, movement,
+  fire, pause/restart and complete timed-match coverage pass. ROM/VM unchanged;
+  physical-board confirmation remains open. See
+  [`docs/porting-logs/ballblazer.md`](../docs/porting-logs/ballblazer.md).
 - **Ultima V (SD-card port, experimental):** `node codegen\tools\port-ultima5.mjs <disks> <out>`
   converts the owner's eight ProDOS disk sides into a `U5\` folder; copy it to the
   card, then `CD U5` and `BRUN U5.PRG 0800`. Game data stays local. A shim replaces

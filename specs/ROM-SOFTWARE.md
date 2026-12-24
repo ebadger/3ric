@@ -122,6 +122,54 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
     board or complete-playthrough certification. The implementation is an
     emulator-verified hardware-trial candidate; commands, fingerprints, coverage and
     remaining limits are recorded in [`docs/porting-logs/archon.md`](../docs/porting-logs/archon.md).
+- **Ballblazer compatibility port:** a disk-only adapter for the owner-supplied
+  DOS-order disk, optionally gzip-compressed. Its uncompressed SHA-256 is
+  `5e0cc7aa1fd0832ceccb24e3a24f4921534e200cadc57ea96e576d02c60b0aeb`;
+  the supported repository ROM has SHA-256
+  `fcea03683b77b7f113e6d8f0064ea8edbd6c75b04b472ec5c84de1c3a9f86435`.
+  Neither the game nor generated images are repository or download assets.
+  - **Boot:** extract the checked DOS binary and package it with the existing
+    multi-track WOZ loader, bypassing the Applesoft `HELLO` program. Retain the
+    supplied intro and game. A guest installer checks the input-code ROM ABI and
+    game patch preimages before entering the game; a mismatch must show an explicit
+    reset-required error. The patcher rejects unsupported inputs and existing outputs.
+  - **Banking and keyboard:** reserve `$C800-$C9FF`, `$CC00-$CDFF` and `$CF00-$CFFF`
+    for this adapter, preserving the ROM's keyboard state/tables, `$CAFE` and both
+    controller tables. Keep a valid RAM NMI vector and restore interrupted registers,
+    flags, stack and banking. Reuse the bank-safe PS/2 receive path, including real
+    make/break packets and Caps/Num Lock command exchanges; direct browser key
+    injection is not sufficient hardware coverage. Game strobe acknowledgements and
+    pad scans must not generate unnecessary keyboard/paddle/timer NMIs.
+  - **Sound:** keep upper RAM selected during the game's ROM-derived noise effects
+    so physical input still uses the resident receiver. The otherwise-unused
+    `$E000-$FFFF` RAM holds a copy of this 3ric ROM's noise bytes, except for the
+    adapter NMI and original game reset vectors. This is a game-specific reservation,
+    not a memory-map expansion or a claim of Apple II audio identity. Original
+    speaker synthesis and the native 3ric clock remain in use.
+  - **Two SNES pads:** scan the real VIA1 latch/clock/data pins. Each D-pad supplies
+    eight digital directions; opposing directions cancel per axis. B or X fires.
+    Start advances the intro, starts a match, or sends the game's Space pause/resume
+    command during play. Select sends Escape: enter options from the title, or leave
+    a paused match. In title/options mode, Up/Down cycles the selected option and
+    Left/Right cycles its value, using the original menu commands. Menu buttons are
+    edge-triggered, not repeated while held; an existing keyboard character has
+    priority. A separate virtual key latch preserves commands across the title's
+    non-acknowledging reads without writing over `$C000`; acknowledging a virtual
+    key must not clear an arriving physical key. Computer-player choices remain
+    computer-controlled.
+  - **Mixed input:** retain both original keyboard layouts, fire timing and menu
+    commands. A held pad direction overrides that player's keyboard direction;
+    releasing it returns to the keyboard's latched direction (normally stopped).
+    Keyboard stop keys remain D and K in the default layouts. Pad fire is combined
+    with, not stored into, the game's keyboard fire latch. New rounds clear the
+    adapter's keyboard latches; held menu buttons must not retrigger across transitions.
+  - **Acceptance:** boot the actual generated WOZ through `$C600` in native and WASM
+    builds. Cover both pads, neutral/opposing/released inputs, both keyboard layouts,
+    mixed input, options, pause/resume, restart, AI choices and a complete timed
+    match. Native checks must exercise physical PS/2 frames, LED commands and
+    register/bank-preserving interrupts while rendering and producing sound.
+    Emulator acceptance is not physical-board approval. No ROM, VM, web bridge,
+    platform-reference or hardware-decoder change belongs to this port.
 - **Ultima V SD-card port:** `codegen/tools/port-ultima5.mjs` converts the eight
   owner-supplied ProDOS disk sides into a `U5/` folder for the micro-SD card
   (`CD U5`, `BRUN U5.PRG 0800`). The game data stays local; the repository holds
@@ -1108,6 +1156,7 @@ audio`; the program separately writes its editor and playhead into text video RA
 | Disk II boot PROM | Shipped | `$C600`; boots self-booting WOZ images. |
 | The Halley Project | Revised disk candidate / emulator-verified | Five guarded edits remove unsupported `$C019` waits and restore full hyperspace input. Native PS/2/SNES and repeated WASM hyperspace/exit checks pass; the revised disk still needs physical confirmation, and white horizontal bands remain an open hardware report. |
 | Archon disk-only compatibility adapter | Experimental / emulator-verified | Exact-image patcher; actual disk boot, options, keyboard and two-pad board/combat input, runtime mismatch guards, and native PS/2/LED/register/bank checks. Physical board and full-playthrough approval remain open; see the porting log. |
+| Ballblazer disk-only compatibility adapter | Experimental / emulator-verified | Exact-image WOZ boot, both SNES pads, original keyboard layouts, menus, pause/restart, a complete timed match and native PS/2/LED/register/bank checks. Physical-board approval remains open; see [`docs/porting-logs/ballblazer.md`](../docs/porting-logs/ballblazer.md). |
 | Ultima V SD-card port | Experimental / emulator-verified | `codegen/tools/port-ultima5.test.mjs` drives the real loader/resident/shim on the ROM DOS with synthetic volumes (and boots the original disks to the title with `U5_DISKS`); `port-ultima5.native.ps1` decodes real PS/2 frames at 94-160-cycle periods with language-card RAM mapped, including Caps Lock LED exchanges and a `$C010` strobe on a stop-bit edge. The suite also plays a synthetic two-region song end to end (on-demand `SONG01` load, timer-IRQ ticks in bank 2, pause/load/resume, reload after a block read), tests the song packer (phrase subroutines, two-region layout, replay check) and the stale-folder check, and checks the 46 music-site patches; a session-only py65 harness matched the player to the reverse-engineered driver per tick for all 15 songs. Manual WASM play covered creation, save, overworld, combat, towne entry, pad-only menu/walking/Ztats, and music (title theme at the title, huts song on *Journey Onward*, on-demand song switches). Board: running after the PS/2 fix; pads and music not yet tried on the board. Dialogue, dungeons and endgame are open; block reads cost ~1.7 M cycles. |
 | Seven Cities of Gold SD-card port | Experimental / emulator-verified | `codegen/tools/port-sevencities.test.mjs` runs the real loader, resident and both shim copies on the ROM DOS/SD emulation with synthetic disks at 512-byte and 4 KB clusters, plus missing/fragmented/ROM refusals (`SEVENCITIES_DISKS` adds an original-disk boot to the title); `port-ultima5.native.ps1 -Resident codegen\patches\sevencities\resident.s` passes the native PS/2 checks. Scripted WASM play: menus, sailing, landing, natives; World Maker created a world that then played. A save at the Pub, resume, and the physical board are open; requires contiguous files and the current ROM's SD routines. |
 | Ultima I SD-card port | Experimental / emulator-verified | `codegen/tools/port-ultima1.test.mjs` drives the real loader and ProDOS stand-in through the ROM DOS with synthetic files (file info, open/read with marks and EOF, write/read-back, every error path, registers, zero page, NMI) and the SNES pad glue (all 12 buttons, both controllers, one key per press with overlapping buttons, D-pad repeat gated on the game's buffer, keyboard priority including a key decoded mid-scan); `codegen/tools/port-ultima1.native.ps1` clocks real PS/2 frames (94/120/160-cycle bits, Caps Lock LED exchange) while the glue scans, with hundreds of keyboard NMIs landing inside scans, and fails the earlier `PTRIG` version; with `U1_DISK` it plays the original disk through intro, character creation and save, continue, quick-save and Lord British's castle (entered with the pad's B) and checks the stand-in and pad glue stayed intact. Manual WASM play also covered a town, overworld combat and the Dungeon of Doubt (entered and walked with the pad). Space flight, the time machine and the endgame are unverified; the owner's first SD-card run loaded the game and went through character creation (saving, play and the pads not yet confirmed outside the emulator); ROM DOS command failures are not detected (card contents trusted); loads cost ~0.45 s/KB. |
