@@ -219,6 +219,14 @@ secrets. Nothing to configure and nothing to commit. (The only "secret" is the s
   `codegen\tools\patch-archon.mjs` creates a separate local WOZ without changing the
   ROM or VM. Native PS/2/LED and WASM board/combat checks pass; hardware confirmation
   remains open. See [`docs/porting-logs/archon.md`](../docs/porting-logs/archon.md).
+- **VisiCalc compatibility candidate:** `codegen\tools\patch-visicalc.mjs` converts
+  the exact owner-supplied `VISICALC.DSK` into a separate 40-column WOZ with a
+  bank-safe keyboard adapter and a local Shift+= correction. The ROM and VM are
+  unchanged. Native PS/2 and WASM coverage includes formulas, recalculation and
+  loading the supplied budget sheet. The output is **write-protected**; edits are
+  RAM-only because emulator floppy writes/export remain unimplemented.
+  Use **Insert .woz...**, then `MON` if at `>`, followed by `C600G`. Physical-board
+  approval remains open. See [`docs/porting-logs/visicalc.md`](../docs/porting-logs/visicalc.md).
 - **Ultima V (SD-card port, experimental):** `node codegen\tools\port-ultima5.mjs <disks> <out>`
   converts the owner's eight ProDOS disk sides into a `U5\` folder; copy it to the
   card, then `CD U5` and `BRUN U5.PRG 0800`. Game data stays local. A shim replaces

@@ -122,6 +122,42 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
     board or complete-playthrough certification. The implementation is an
     emulator-verified hardware-trial candidate; commands, fingerprints, coverage and
     remaining limits are recorded in [`docs/porting-logs/archon.md`](../docs/porting-logs/archon.md).
+- **VisiCalc 40-column compatibility candidate:** a disk-only adapter for the
+  owner-supplied 143,360-byte DOS-order `VISICALC.DSK`, SHA-256
+  `3805dbc99c4ebaf2f117c9e720f793dabbd10ef93f921eae7708853b2fd2a72e`,
+  targeting the same unchanged ROM fingerprint as the Archon adapter above.
+  The supplied application and generated WOZ remain local, not repository assets.
+  - **Boot and display:** append the installer to `VC/80 1` using verified free
+    DOS sectors, update its track/sector list, catalog size and allocation bitmap,
+    and enter the disk's existing 40-column path. No Videx/80-column hardware is
+    emulated or claimed. The second-stage loader and VisiCalc itself still execute
+    on the 65C02 through the real Disk II path.
+  - **Input and banking:** preserve both language-card banks and VisiCalc's full
+    available worksheet memory. A resident at `$C800-$C8FF` and `$CF00-$CFFF`
+    forwards input using the shared bank-safe PS/2 handler also used by Archon.
+    These reservations replace otherwise unused FAT32 workspace for this application;
+    keyboard state, tables and `$CAFE` remain intact. The NMI vector occupies
+    `$FFFA-$FFFB`, inside the top eight bytes already excluded by VisiCalc's
+    allocator. A bank-switch/state-store interrupt must restore the newly selected
+    bank, including at the instruction boundary between those operations.
+    The current ROM maps PS/2 Shift+= to `=`. After a completed make frame for
+    scan code `$55`, the VisiCalc-only adapter normalizes that latched character to
+    `+` when either Shift key is held. Unshifted `=`, releases, other keys and
+    browser-injected characters retain their existing behavior; no ROM table changes.
+  - **Delivery and limits:** validate the entire disk and ROM fingerprints, exact
+    patch preimages and DOS allocation metadata. Refuse an existing output path.
+    The installer checks the ROM input ABI before continuing. Convert the patched
+    sectors with the existing DOS-order WOZ encoder; preserve all worksheet files.
+    Set WOZ write protection so storage commands cannot appear to save successfully
+    on the existing read-only drive implementation. Emulator disk writing/export,
+    80-column display and printer support are outside this owner-approved scope.
+    No ROM, VM, web bridge, platform-reference or hardware-decoder changes are required.
+  - **Acceptance:** boot the generated image, edit labels/numbers/formulas, recalculate
+    dependencies, navigate and load an existing worksheet in native and WASM builds.
+    Native input must exercise PS/2 make/break frames and bank/register preservation,
+    not just host writes to `$C000`. Physical-board approval remains separate.
+    Commands, fingerprints, coverage and remaining limits are recorded in
+    [`docs/porting-logs/visicalc.md`](../docs/porting-logs/visicalc.md).
 - **Ultima V SD-card port:** `codegen/tools/port-ultima5.mjs` converts the eight
   owner-supplied ProDOS disk sides into a `U5/` folder for the micro-SD card
   (`CD U5`, `BRUN U5.PRG 0800`). The game data stays local; the repository holds
@@ -1108,6 +1144,7 @@ audio`; the program separately writes its editor and playhead into text video RA
 | Disk II boot PROM | Shipped | `$C600`; boots self-booting WOZ images. |
 | The Halley Project | Revised disk candidate / emulator-verified | Five guarded edits remove unsupported `$C019` waits and restore full hyperspace input. Native PS/2/SNES and repeated WASM hyperspace/exit checks pass; the revised disk still needs physical confirmation, and white horizontal bands remain an open hardware report. |
 | Archon disk-only compatibility adapter | Experimental / emulator-verified | Exact-image patcher; actual disk boot, options, keyboard and two-pad board/combat input, runtime mismatch guards, and native PS/2/LED/register/bank checks. Physical board and full-playthrough approval remain open; see the porting log. |
+| VisiCalc disk-only compatibility adapter | Experimental / emulator-verified | Exact-image, 40-column, write-protected WOZ; native PS/2 and WASM editing, formulas, recalculation, worksheet loading and save rejection. ROM remains unchanged; physical-board approval is open. See the porting log. |
 | Ultima V SD-card port | Experimental / emulator-verified | `codegen/tools/port-ultima5.test.mjs` drives the real loader/resident/shim on the ROM DOS with synthetic volumes (and boots the original disks to the title with `U5_DISKS`); `port-ultima5.native.ps1` decodes real PS/2 frames at 94-160-cycle periods with language-card RAM mapped, including Caps Lock LED exchanges and a `$C010` strobe on a stop-bit edge. The suite also plays a synthetic two-region song end to end (on-demand `SONG01` load, timer-IRQ ticks in bank 2, pause/load/resume, reload after a block read), tests the song packer (phrase subroutines, two-region layout, replay check) and the stale-folder check, and checks the 46 music-site patches; a session-only py65 harness matched the player to the reverse-engineered driver per tick for all 15 songs. Manual WASM play covered creation, save, overworld, combat, towne entry, pad-only menu/walking/Ztats, and music (title theme at the title, huts song on *Journey Onward*, on-demand song switches). Board: running after the PS/2 fix; pads and music not yet tried on the board. Dialogue, dungeons and endgame are open; block reads cost ~1.7 M cycles. |
 | Seven Cities of Gold SD-card port | Experimental / emulator-verified | `codegen/tools/port-sevencities.test.mjs` runs the real loader, resident and both shim copies on the ROM DOS/SD emulation with synthetic disks at 512-byte and 4 KB clusters, plus missing/fragmented/ROM refusals (`SEVENCITIES_DISKS` adds an original-disk boot to the title); `port-ultima5.native.ps1 -Resident codegen\patches\sevencities\resident.s` passes the native PS/2 checks. Scripted WASM play: menus, sailing, landing, natives; World Maker created a world that then played. A save at the Pub, resume, and the physical board are open; requires contiguous files and the current ROM's SD routines. |
 | Ultima I SD-card port | Experimental / emulator-verified | `codegen/tools/port-ultima1.test.mjs` drives the real loader and ProDOS stand-in through the ROM DOS with synthetic files (file info, open/read with marks and EOF, write/read-back, every error path, registers, zero page, NMI) and the SNES pad glue (all 12 buttons, both controllers, one key per press with overlapping buttons, D-pad repeat gated on the game's buffer, keyboard priority including a key decoded mid-scan); `codegen/tools/port-ultima1.native.ps1` clocks real PS/2 frames (94/120/160-cycle bits, Caps Lock LED exchange) while the glue scans, with hundreds of keyboard NMIs landing inside scans, and fails the earlier `PTRIG` version; with `U1_DISK` it plays the original disk through intro, character creation and save, continue, quick-save and Lord British's castle (entered with the pad's B) and checks the stand-in and pad glue stayed intact. Manual WASM play also covered a town, overworld combat and the Dungeon of Doubt (entered and walked with the pad). Space flight, the time machine and the endgame are unverified; the owner's first SD-card run loaded the game and went through character creation (saving, play and the pads not yet confirmed outside the emulator); ROM DOS command failures are not detected (card contents trusted); loads cost ~0.45 s/KB. |
