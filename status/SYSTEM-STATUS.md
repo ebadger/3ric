@@ -81,6 +81,7 @@ pwsh codegen\tools\port-ultima1.native.ps1  # Ultima I pad glue: real PS/2 frame
 & $node codegen\tools\port-wizardry1.test.mjs # Wizardry I block driver on ROM DOS + SD, 3 cluster layouts (WIZ1_DISKS = real disks)
 pwsh codegen\tools\port-wizardry1.native.ps1  # Wizardry I resident through the native PS/2 harness (MSVC)
 & $node codegen\tools\port-dirtbike.test.mjs  # Dirt Bike SD files, pads, Apple II speed on ROM DOS (DIRTBIKE_DSK = real disk)
+& $node codegen\tools\port-carmenusa.test.mjs # Carmen USA on ROM DOS (CARMENUSA_DISKS = original disk folder)
 ```
 
 C++ CPU unit tests (`emulator/Badger6502VMTest`, MSTest): **Test → Run All Tests** in
@@ -324,6 +325,11 @@ secrets. Nothing to configure and nothing to commit. (The only "secret" is the s
   returns to the DOS. WASM play covered the title, the menu, a race, the saved setting
   and a staged record; no board trial yet. See
   [`docs/porting-logs/dirt-bike.md`](../docs/porting-logs/dirt-bike.md).
+- **Where in the USA Is Carmen Sandiego? (experimental):**
+  `node codegen\tools\port-carmenusa.mjs <disk-folder> <output-dir>` builds a local
+  `CARMEN\` folder for a FAT32 card. `CD CARMEN`, then `BRUN CARM0800.PRG 0800`.
+  Keyboard play, travel and save/resume work in WASM. Back up `RECORDS.SAV`;
+  see [the porting log](../docs/porting-logs/carmen-usa.md) for controls and limits.
 - **Disk II spin-up gap:** after the motor stops, the emulated drive gives no data for
   one second after motor-on, so Apple Pascal disks report error 9 between slow
   accesses (recorded in `EMULATOR.md`; not changed).

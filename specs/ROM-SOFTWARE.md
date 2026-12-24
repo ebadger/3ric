@@ -57,6 +57,30 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
   Files that are not that initial `BRUN` (snapshots, disk images, save data) are 8.3
   only and do not embed an address (`SNAP.BIN`, `GAME.BIN`). Folders already described
   below predate this rule; apply it when preparing a card for the machine and for new ports.
+- **Where in the USA Is Carmen Sandiego? SD-card port:** `CD CARMEN`, then
+  `BRUN CARM0800.PRG 0800` on the stock ROM DOS. Replace the Disk II loader and
+  IIe auxiliary-memory disk cache with local FAT32 data and 65C02 glue. Keep the
+  game's keyboard input, hi-res drawing, case logic and detective records. Card
+  writes must stay within the generated save data, never the source disks.
+  No changes to the ROM, emulator, browser, hardware or shipped card.
+  - `USA.DAT` holds T6/S15 through T22/S12 in descending sector order and 35
+    location tracks of 18 pages each: sectors 0-15 from side two and the two
+    extra pages per track from side one's auxiliary-memory run (68 pages;
+    the last track needs neither). `RECORDS.SAV` holds the roster, hall of
+    fame and the original 18-page save area. Only the 13 roster slots are
+    writable as cases. Each file has a separate 512-byte format header.
+  - The loader checks the ROM and both files, expands their FAT chains to
+    sector addresses at `$B800`, installs bank-aware keyboard interrupts at
+    `$CF00` and replaces the floppy routines at `$B000-$B7FF`. The game
+    runs from its own intro at `$6000` through sign-in at `$6700`. Keyboard
+    input uses `$C000/$C010`; the game's hi-res pages and speaker drive
+    the normal display and audio paths. No Apple paddle input is required.
+    Disk calls preserve either active RAM bank and reject unsupported sector
+    runs before accessing the card. Short or overlong FAT chains, a read-only
+    save file or a mismatched ROM must stop the loader with a visible error.
+  - Crime Computer → Save Case updates the current slot and roster in
+    `RECORDS.SAV` through the ROM's SD sector calls. Use a trusted, writable
+    card with the current ROM. See [the porting log](../docs/porting-logs/carmen-usa.md).
 - **Archon compatibility experiment:** an image-specific, disk-only adapter for the
   owner-supplied WOZ2 with SHA-256
   `a7722abdfc42ef7372b5183283b6f55464c3817b1c855256186cb5c30e600c8d`.
@@ -1098,6 +1122,7 @@ audio`; the program separately writes its editor and playhead into text video RA
 | Lemonade Stand PRG | Experimental / emulator-verified | `codegen/tools/port-lemonade.test.mjs` checks the retokenizer. With `LEMONADE_DSK`, the owner disk plays through the lo-res title, one player and the first day's sales (`GLASSES SOLD`). A full season, the thunderstorm and the physical board are open. The speaker is about 1.54x the Apple II pitch; the ROM `FMULT` bug is unpatched. See [`docs/porting-logs/lemonade-stand.md`](../docs/porting-logs/lemonade-stand.md). |
 | Defender PRG | Experimental / emulator-verified | `codegen/tools/port-defender.test.mjs` assembles the loader and checks the patch sites. With `DEFENDER_DSK`, the original disk draws the hires title, paces the attract poll, starts a wave on Return, climbs on A, and faces left and fires from the pad. A finished wave, the re-enabled paddle path and the physical board are open. Speaker clicks stay at the 3RIC clock. See [`docs/porting-logs/defender.md`](../docs/porting-logs/defender.md). |
 | Shamus SD-card port | Experimental / emulator-verified | `codegen/tools/port-shamus.test.mjs` drives the real loader on the ROM DOS with a synthetic card (game at `$0A00`, trampoline `JSR`, monitor page, vectors, zero page from bank 2, `$9600` from bank 1, and a wrong snapshot refused). With `SHAMUS_DISK`, the original disk resumes at `$8234`, reaches the difficulty menu and draws room 0. A cleared room, the paddles and the physical board are open; requires contiguous files and the current ROM's SD routines. The game runs at the 3RIC clock. See [`docs/porting-logs/shamus.md`](../docs/porting-logs/shamus.md). |
+| Where in the USA Is Carmen Sandiego? | Experimental / emulator-verified | ROM DOS boot, detective registration, briefing, investigation, flight and a saved case resumed after reset. Keyboard only; no physical board or endgame verification. |
 | 6502 program library | Ongoing | `codegen/programs/`, `emulator/AICodeGen/` (games/demos). |
 | Bouncing Ball | Implemented / cycle-guarded | 5,376-byte standalone image; 419,704 mean / 438,580 worst cycles over 128 pixel-identical frames, an 11.47x mean speedup over PR #58 and 14% faster than the first optimized version. `codegen/tools/bouncing-ball.test.mjs` covers motion/page history, all signed-byte products, 4,096 independent angle pairs, 512 independent complete rasters, every restore alignment, extreme positions, memory boundaries, keyboard exit, and ROM WOZ boot. |
 | 3RIC Groovebox | Shipped | Six-voice, 16-step Mockingboard sequencer; gamepad/keyboard editing and timer-driven stereo sound. `codegen/tools/groovebox.test.mjs` covers real stereo PCM, all controls, fractional tempo, clean exit, and a dense-step/input deadline below 6,556 cycles. |
