@@ -82,7 +82,9 @@ sector into half of an SD sector; writes read-modify-write the full 512 bytes.
 It preserves ROM SD scratch zero page and ANIX's RWTS pointer. Slot-6 drives
 1/2 map to the two images; unsupported drives, sector/track ranges and format
 requests fail explicitly. The converter also redirects ANIX's disk-full unwind
-and EXIT target away from absent Apple DOS/ROM entry points.
+and EXIT target away from absent Apple DOS/ROM entry points. EXIT copies a short
+trampoline below `$9000` before restoring the BASIC overlay, its NMI nesting
+state, and the DOS output hook.
 
 Two details blocked the first real author/compile cycle:
 
@@ -92,6 +94,12 @@ Two details blocked the first real author/compile cycle:
 - The original editor expected a NUL input line to end insertion. A guarded
   one-byte compare-operand adaptation makes an ordinary empty Return terminate
   insertion on 3RIC.
+
+Independent review also caught the need to retain both high bits of the DOS
+sector index: shifting a track in an eight-bit accumulator and saving only the
+last carry aliases tracks 32-34 onto 0-2. The adapter now shifts into a full
+16-bit index. Review also identified a full FAT directory's EOC as a missing-file
+case, not a data-cluster address, and the need to restore BASIC on EXIT.
 
 ## Verification and limits
 
@@ -111,10 +119,13 @@ those captured bytes, runs the saved P-code, and recompiles the saved source.
 The host does not synthesize the saved Pascal files or P-code.
 
 Synthetic tests cover DOS-volume serialization, refusing unknown inputs and
-existing output folders, SD read/write and read-back, adjacent-half preservation,
-both drives, zero-page preservation and invalid RWTS requests. Loader fixtures
+existing output folders, SD read/write and read-back through track 34/sector 15,
+high-track versus low-track isolation, adjacent-half preservation, both drives,
+zero-page preservation and invalid RWTS requests. Loader fixtures
 cover 512-byte and 4 KB clusters, reserved FAT high bits, missing/wrong-sized or
-fragmented disk files, and a mismatched ROM.
+fragmented disk files, a full directory ending at EOC, reserved/bad/end starting
+clusters, and a mismatched ROM. Supplied-disk checks also exercise disk-full error
+unwind, post-EXIT DOS commands (including BASIC-bank `BSAVE`), and relaunch.
 
 This is emulator-verified, not physical-board or full-language certification.
 Native-host and physical PS/2 trials have not been run. The card and directory

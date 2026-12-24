@@ -167,6 +167,18 @@ dir_skip:
         cmp SPC
         bne read_dir_sector
         jsr fat_next
+        lda NEXT+3
+        cmp #$0F
+        bne dir_continue
+        lda NEXT+2
+        and NEXT+1
+        cmp #$FF
+        bne dir_continue
+        lda NEXT
+        cmp #$F8
+        bcc dir_continue
+        jmp bad_file
+dir_continue:
         jsr take_next
         jmp next_dir_cluster
 
@@ -309,6 +321,16 @@ cluster_lba:
         lda CL+3
         cmp #$10
         bcs cluster_bad
+        cmp #$0F
+        bne check_min_cluster
+        lda CL+2
+        and CL+1
+        cmp #$FF
+        bne check_min_cluster
+        lda CL
+        cmp #$F0
+        bcs cluster_bad
+check_min_cluster:
         lda CL+1
         ora CL+2
         ora CL+3

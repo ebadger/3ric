@@ -48,14 +48,16 @@ command:
         lda ($48),y
         cmp #35
         bcs invalid
+        stz index+1
         asl a
+        rol index+1
         asl a
+        rol index+1
         asl a
+        rol index+1
         asl a
+        rol index+1
         sta index
-        lda #0
-        rol a
-        sta index+1
         iny
         lda ($48),y
         cmp #16
@@ -167,9 +169,22 @@ quit:
         jsr $9D27               ; close redirected/EXEC files first
         ldx #$FF
         txs
+        ldx #quit_end-quit_code-1
+copy_quit:
+        lda quit_code,x
+        sta $0300,x
+        dex
+        bpl copy_quit
+        jmp $0300
+quit_code:
+        lda #1
+        sta $CAFE               ; leave BASIC visible after keyboard NMIs
+        bit $C006               ; execute below the overlay being restored
         jsr $FE89
         jsr $FE93
+        jsr $ED27
         jmp $EDBC
+quit_end:
 
 bases:  .res 8
 iob:    .word 0

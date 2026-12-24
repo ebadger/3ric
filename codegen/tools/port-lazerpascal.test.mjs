@@ -56,8 +56,10 @@ function command(s, line, chunks = 200) {
   type(s, line + "\r", chunks);
   return screen(s);
 }
-async function launch(files, fatOptions = {}, mutate) {
-  const s = await harness.boot({ sd: buildSparseFat32({ PASCAL: files }, fatOptions) });
+async function launch(files, fatOptions = {}, mutate, mutateCard) {
+  const card = buildSparseFat32({ PASCAL: files }, fatOptions);
+  if (mutateCard) mutateCard(card);
+  const s = await harness.boot({ sd: card });
   if (mutate) mutate(s.vm);
   command(s, "CD PASCAL", 60);
   command(s, "BRUN LAZR0800.PRG 0800", 2000);
@@ -160,15 +162,67 @@ preserved:
         jsr call
         lda iob+13
         sta $88
+        lda #1
+        sta iob+12
+next_track:
+        ldx test_index
+        lda tracks,x
+        sta iob+4
+        lda #15
+        sta iob+5
+        jsr call
+        ldx test_index
+        lda $3000
+        sta $3100,x
+        inc $3000
+        lda #2
+        sta iob+12
+        jsr call
+        lda #1
+        sta iob+12
+        jsr call
+        ldx test_index
+        lda $3000
+        sta $3110,x
+        lda #14
+        sta iob+5
+        jsr call
+        ldx test_index
+        lda $3000
+        sta $3120,x
+        inc test_index
+        lda test_index
+        cmp #6
+        bne next_track
+        stz test_index
+low_track:
+        lda test_index
+        sta iob+4
+        lda #15
+        sta iob+5
+        jsr call
+        ldx test_index
+        lda $3000
+        sta $3130,x
+        inc test_index
+        lda test_index
+        cmp #3
+        bne low_track
         lda #$A5
         sta $89
 hang:   bra hang
+test_index: .byte 0
+tracks: .byte 0,16,31,32,33,34
 `);
   const anix = new Uint8Array(0x1b00);
   anix.set(program.bytes);
   const g = P.buildGlue(rom, anix);
   const work = P.makeWorkDisk([]);
   const ref = P.makeWorkDisk([]);
+  for (let t = 0; t < 35; t++) {
+    work[diskOffset(t, 15)] = 0x40 + t;
+    work[diskOffset(t, 14)] = 0x80 + t;
+  }
   work[diskOffset(3, 5)] = 0x5a;
   work[diskOffset(3, 4)] = 0x11;
   ref[diskOffset(3, 4)] = 0x77;
@@ -179,13 +233,20 @@ for (const opts of [{}, { sectorsPerCluster: 8, totalSectors: 600000, reservedBi
   assert.equal(s.vm.peek(0x89), 0xa5, screen(s));
   assert.deepEqual(Array.from({ length: 9 }, (_, i) => s.vm.peek(0x80 + i)),
     [0x5a, 0x5b, 0x11, 0x77, 0x40, 0x40, 0x40, 0x40, 0x40]);
-  console.log(`PASS real ROM SD I/O: read/write, adjacent half, second drive, ZP preservation, refusals (${opts.sectorsPerCluster || 1} sectors/cluster)`);
+  for (const [i, track] of [0, 16, 31, 32, 33, 34].entries()) {
+    assert.equal(s.vm.peek(0x3100 + i), 0x40 + track, `track ${track} read`);
+    assert.equal(s.vm.peek(0x3110 + i), 0x41 + track, `track ${track} write/read-back`);
+    assert.equal(s.vm.peek(0x3120 + i), 0x80 + track, `track ${track} adjacent half`);
+  }
+  assert.deepEqual([0, 1, 2].map(t => s.vm.peek(0x3130 + t)), [0x41, 0x41, 0x42],
+    "high-track writes must not alias tracks 0-2");
+  console.log(`PASS real ROM SD I/O: full track range, read/write, adjacent half, second drive, ZP preservation, refusals (${opts.sectorsPerCluster || 1} sectors/cluster)`);
 }
 
-async function refusal(label, mutateFiles, options, pattern, mutateVM) {
+async function refusal(label, mutateFiles, options, pattern, mutateVM, mutateCard) {
   const files = synthetic();
   mutateFiles(files);
-  const s = await launch(files, options, mutateVM);
+  const s = await launch(files, options, mutateVM, mutateCard);
   assert.match(screen(s), pattern, label + ": " + screen(s));
   assert.notEqual(s.vm.peek(0x89), 0xa5, label + " must not start ANIX");
   console.log("PASS loader refusal: " + label);
@@ -196,6 +257,41 @@ await refusal("wrong file size", f => f["WORK.DSK"] = f["WORK.DSK"].slice(0, -1)
 await refusal("fragmented work disk", () => {}, { fragment: ["WORK.DSK"] }, /INVALID\/FRAGMENTED/);
 await refusal("fragmented reference disk", () => {}, { fragment: ["REF.DSK"] }, /INVALID\/FRAGMENTED/);
 await refusal("mismatched ROM", () => {}, {}, /MATCHING 3RIC ROM/, vm => vm.poke(0xe20a, vm.peek(0xe20a) ^ 1));
+
+function cardDirectory(card) {
+  const view = new DataView(card.buffer, card.byteOffset, card.byteLength);
+  const sectors = new Map(Array.from({ length: view.getUint32(12, true) }, (_, i) => {
+    const at = 16 + i * 516;
+    return [view.getUint32(at, true), card.subarray(at + 4, at + 516)];
+  }));
+  const mbr = sectors.get(0);
+  const partition = new DataView(mbr.buffer, mbr.byteOffset, 512).getUint32(0x1c6, true);
+  const boot = sectors.get(partition);
+  const dv = new DataView(boot.buffer, boot.byteOffset, 512);
+  const data = dv.getUint32(28, true) + dv.getUint16(14, true) + boot[16] * dv.getUint32(36, true);
+  const root = sectors.get(data + (dv.getUint32(44, true) - 2) * boot[13]);
+  const entries = Array.from({ length: 16 }, (_, i) => root.subarray(i * 32, i * 32 + 32));
+  const e = entries.find(e => Buffer.from(e.subarray(0, 11)).toString("ascii") === "PASCAL     ");
+  assert.ok(e, "fixture PASCAL entry");
+  const cluster = e[26] + e[27] * 256 + e[20] * 65536 + e[21] * 16777216;
+  return sectors.get(data + (cluster - 2) * boot[13]);
+}
+await refusal("full directory ends at EOC", f => delete f["REF.DSK"], {}, /MISSING OR NOT 140 KB/, undefined, card => {
+  const dir = cardDirectory(card);
+  for (let i = 0; i < 512; i += 32) if (!dir[i]) dir[i] = 0xe5;
+});
+for (const low of [0xf0, 0xf7, 0xf8, 0xff]) {
+  await refusal(`reserved/bad/end starting cluster $0fffff${low.toString(16)}`, () => {}, {}, /INVALID\/FRAGMENTED/, undefined, card => {
+    const dir = cardDirectory(card);
+    for (let i = 0; i < 512; i += 32) {
+      if (Buffer.from(dir.subarray(i, i + 11)).toString("ascii") !== "WORK    DSK") continue;
+      dir.set([0xff, 0x0f], i + 20);
+      dir.set([low, 0xff], i + 26);
+      return;
+    }
+    assert.fail("fixture WORK.DSK entry");
+  });
+}
 
 // Read the actual written card through the guest's real SPI/ROM path. No host
 // file mutation or VM-private SD accessor substitutes for persistence.
@@ -264,6 +360,18 @@ if (process.env.LAZER_DISKS) {
   const base = u32(s.vm, built.shim.symbols.BASES);
   const refBase = u32(s.vm, built.shim.symbols.BASES + 4);
   assert.match(command(s, "EXIT"), /3RIC 6502 OS/);
+  assert.equal(s.vm.peek(0xcafe), 1, "EXIT restores BASIC's NMI nesting state");
+  assert.equal(s.vm.peekMapped(0xb234), rom[0xb234], "EXIT restores the BASIC ROM overlay");
+  assert.match(command(s, "DIR"), /PASCAL/, "DOS commands work after EXIT");
+  assert.equal(s.vm.peekMapped(0xb234), rom[0xb234], "keyboard NMIs keep the restored BASIC bank visible");
+  assert.match(command(s, "CD PASCAL"), /OK/);
+  const savedByte = s.vm.peek(0x800);
+  command(s, "BSAVE CHECK.PRG 0800 0001");
+  s.vm.poke(0x5000, savedByte ^ 255);
+  command(s, "BLOAD CHECK.PRG 5000");
+  assert.equal(s.vm.peek(0x5000), savedByte, "DOS's BASIC-bank BSAVE entry saves a real file after EXIT");
+  assert.match(command(s, "BRUN LAZR0800.PRG 0800", 2000), /ANIX V1\.1/, "workspace can be relaunched");
+  assert.match(command(s, "PRUN MATH"), /ANSWER=55/, "saved program runs after relaunch");
   const work = captureDisk(s, base);
   const ref = captureDisk(s, refBase);
   assert.deepEqual(ref, built.files["REF.DSK"], "writes never touch the reference drive");
@@ -274,7 +382,12 @@ if (process.env.LAZER_DISKS) {
   assert.match(command(fresh, "PRUN MATH"), /ANSWER=55/, "cold boot runs persisted P-code without compiling");
   assert.match(command(fresh, "PC MATH.P"), /COMPILATION SUCCESSFUL, NO ERRORS/, "cold boot recompiles saved editor source");
   assert.match(command(fresh, "PRUN P.OUT"), /ANSWER=55/);
-  console.log("PASS supplied disks: author/save/reload, functions/loop arithmetic, compiler errors, named P-code, drive isolation, real SD capture and cold restart");
+  const fullWork = built.files["WORK.DSK"].slice();
+  fullWork.fill(0, diskOffset(17, 0) + 0x38, diskOffset(17, 0) + 0x38 + 35 * 4);
+  const full = await launch({ ...built.files, "WORK.DSK": fullWork });
+  assert.match(command(full, "PC HELLO.P"), /DISK FULL/, "real compiler allocation failure unwinds through the adapter");
+  assert.match(command(full, "DIR"), /HELLO\.P/, "ANIX remains usable after disk-full error");
+  console.log("PASS supplied disks: author/save/reload, functions/loop arithmetic, compiler/disk-full errors, named P-code, EXIT/relaunch, drive isolation, real SD capture and cold restart");
 } else {
   console.log("SKIP supplied software (set LAZER_DISKS=disk1.dsk.gz;disk2.dsk.gz)");
 }

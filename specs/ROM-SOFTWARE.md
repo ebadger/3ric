@@ -74,6 +74,9 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
     catalog, rename and delete). Only RWTS is replaced, translating 256-byte sectors
     into SD reads/read-modify-writes inside `WORK.DSK` or `REF.DSK`. The loader requires
     exact-sized, contiguous files and rejects missing/broken chains before starting.
+    All 35 tracks must retain their full sector address, including tracks 32-34.
+    A full FAT directory ending at EOC must report a missing image, not read EOC
+    as a data cluster; reserved/bad cluster numbers are invalid.
     Re-conversion must refuse an existing workspace rather than erase authored programs.
     Back up `WORK.DSK`. Browser SD writes remain in memory only: the current client
     has no SD export facility, so a page reload loses edits.
@@ -82,6 +85,8 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
     ROM SD scratch zero page and ANIX's RWTS pointer are preserved across calls.
     Keyboard input continues through the unchanged ROM NMI receiver. No firmware,
     VM, web bridge, platform reference or hardware map changes are required.
+    EXIT restores the BASIC overlay, its NMI nesting state, and the DOS output hook
+    from a trampoline below `$9000` before entering ROM DOS.
   - **Delivery/acceptance:** only converter, original adapter code, original example and
     tests are repository assets; the supplied software and generated workspace stay local.
     Verify editor-created source, save/reload, compiler success/errors, calculated output,
