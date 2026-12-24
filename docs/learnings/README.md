@@ -1,4 +1,4 @@
-# 3RIC — Learning Log System
+# 3ric — Learning Log System
 
 > Progressive generalization: raw session learnings → weekly patterns → monthly strategy →
 > `LEARNINGS.md` promotions. The mechanism that turns mistakes into durable, *capped* rules.

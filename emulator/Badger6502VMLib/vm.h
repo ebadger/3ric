@@ -4,9 +4,13 @@
 #include "cpu.h"
 #include "acia.h"
 #include "via.h"
+#include "mockingboard.h"
+#include "snesgamepads.h"
 #include "ps2keyboard.h"
+#include <cstddef>
 #include <functional>
 #include <unordered_map>
+#include <vector>
 #include "badgervmpal.h"
 #include <DriveEmulator.h>
 
@@ -33,6 +37,7 @@ enum
 	MM_SS_BASIC_ROM_ON  = 0xC006,
 	MM_SS_BASIC_ROM_OFF = 0xC007,
 	MM_SS_KEYBD_STROBE  = 0xC010,
+	MM_SS_SPEAKER       = 0xC030,
 	MM_SS_GRAPHICS      = 0xC050,
 	MM_SS_TEXT          = 0xC051,
 	MM_SS_FULLSCREEN    = 0xC052,
@@ -117,13 +122,26 @@ enum
 	MM_VIA1_END			= 0xC20F,
 	MM_ROMDISK_START    = 0xC300,
 	MM_ROMDISK_END      = 0xC30F,
-	MM_AUDIO_START      = 0xC400,
+	MM_MOCKINGBOARD_VIA1_START = 0xC400,
+	MM_MOCKINGBOARD_VIA1_END   = 0xC47F,
+	MM_MOCKINGBOARD_VIA2_START = 0xC480,
+	MM_MOCKINGBOARD_VIA2_END   = 0xC4FF,
 	MM_DISKROM_START    = 0xC600,
 	MM_DISKROM_END      = 0xC6FF,
 	MM_RAM2_START       = 0xC800,
 	MM_RAM2_END         = 0xCFFF,
 	MM_ROM_START		= 0xD000,
 	MM_ROM_END			= 0xFFFF
+};
+
+enum class MemoryReadMapping : uint8_t
+{
+	Primary = 0,
+	BasicROM,
+	LanguageCardBank1,
+	LanguageCardBank2,
+	LanguageCardHigh,
+	Count
 };
 
 struct	CPU;
@@ -140,9 +158,18 @@ public:
 
 	void Run();
 	void Reset();
+	uint8_t Step();
+	void TickDevices(uint32_t cycles);
+	bool IRQAsserted() const;
+	bool WillExecuteCurrentInstruction() const;
+	void SignalVIA1Pin(VIA::Pins pin);
+	bool SetGamepadState(uint8_t controller, uint16_t pressedButtons);
 	CPU* GetCPU();
 	VIA* GetVIA1();
-	VIA* GetVIA2();
+	Mockingboard* GetMockingboard();
+	bool EnableAudio(uint32_t sampleRate);
+	void DisableAudio();
+	std::vector<float> DrainAudio();
 	PS2Keyboard* GetPS2Keyboard();
 	DriveEmulator* GetDriveEmulator();
 	bool SimulateSerialKey(uint8_t key);
@@ -167,7 +194,6 @@ public:
 	std::function<void(uint8_t)> CallbackReceiveChar;
 	std::function<void(char*)> CallbackDebugString;
 	std::function<void(uint16_t, uint8_t)> CallbackWriteVideo;
-	std::function<void(uint8_t, uint8_t)> CallbackAudio;
     std::function<void(uint16_t, uint8_t)> CallbackHires1;
     std::function<void(uint16_t, uint8_t)> CallbackHires2;
 	std::function<void(uint16_t, uint8_t)> CallbackText1;
@@ -183,19 +209,40 @@ public:
 	uint8_t * GetData();
 	uint8_t * GetRomDisk();
 	uint8_t * GetBasicRom();
+	MemoryReadMapping GetMemoryReadMapping(uint16_t address) const;
+	uint8_t PeekData(uint16_t address) const;
+	bool IsROMVisible(uint16_t address) const;
 
 private:
 	void Init();
 	void DoSoftSwitches(uint16_t address, bool write);
 	uint8_t DoDisk(uint16_t address, uint8_t data, bool write);
+	void UpdateVIA1NMI();
+	void TickAudio();
+	float SampleSpeaker();
+
+	static constexpr uint32_t VGA_DOT_CLOCK_HZ = 25175000;
+	static constexpr uint32_t PHI2_DIVISOR = 16;
+	static constexpr size_t SPEAKER_DC_BUFFER_LENGTH = 512;
+	static constexpr float SPEAKER_GAIN = 0.25f;
 
 	DriveEmulator _driveEmulator;
 
 	CPU	*			_cpu;
 	ACIA *			_acia;
 	VIA *			_via1;
-	VIA *			_via2;
+	SNESGamepads *	_gamepads;
+	Mockingboard *	_mockingboard;
 	PS2Keyboard *	_pPS2;
+
+	bool _speakerLevel = false;
+	bool _audioEnabled = false;
+	uint32_t _audioSampleRate = 0;
+	uint64_t _audioSampleAccumulator = 0;
+	std::vector<float> _audio;
+	float _speakerDcSum = 0.0f;
+	size_t _speakerDcPosition = 0;
+	float _speakerDcBuffer[SPEAKER_DC_BUFFER_LENGTH] = { 0.0f };
 	
 	uint8_t			_data[0x10000];  // 64KB address space
 	uint8_t			_basic[0x3000];  // 12KB basic bank ROM
@@ -214,8 +261,6 @@ private:
 	unordered_map<int16_t, int32_t>		_mapAddressToLine;
 	unordered_map<int16_t, int32_t>		_mapAddressToOffset;
 	
-	uint8_t _pitch = 0;
-	uint8_t _duration = 0;
 	uint8_t _result = 0;
 
 	bool _basicbank = false;
@@ -231,4 +276,6 @@ private:
 	bool _lores = false;
 
 	bool _testmode = false;
+	bool _nmiPending = false;
+	bool _via1IRQAsserted = false;
 };

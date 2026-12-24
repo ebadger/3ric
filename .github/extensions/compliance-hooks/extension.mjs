@@ -48,19 +48,17 @@ function checkPrState(workingDirectory) {
 }
 
 // Patterns for detecting spec/layer file edits that warrant a cross-layer check.
-// Tuned to 3RIC's layout: the shared VM core, ROMs, hardware, and web build are the
-// places where a change can silently break the hardware/host/web consistency invariant.
+// Tuned to 3ric's layers: the memory map / soft switches / ROM entry points are a shared
+// contract across the VM core, the WASM bridge, the codegen platform-ref, the 6502 ROM, and
+// the 22V10 GAL decode — so an edit to any of them is worth a cross-layer nudge.
 const SPEC_PATTERNS = [
     /specs\//,
-    /(^|\/)emulator\//i,   // shared C++ VM core + WinUI host + tests + disk libs
-    /(^|\/)web\//i,        // Emscripten/WASM build + bridge
-    /(^|\/)romgen\//i,     // ROM generators (font / video timing)
-    /(^|\/)kicad\//i,      // hardware schematic / PCB
-    /(^|\/)logisim\//i,    // logic simulation
-    /(^|\/)22v10\//,       // 22V10 GAL / PLD equations
-    /(^|\/)diylayout\//i,  // DIYLC layout
-    /badger6502\.bin/i,    // the shared ROM image (cross-layer contract)
-    /fontrom\.dat/i,       // the shared character ROM
+    /(^|\/)emulator\//i,   // C++ VM core, WozLib, MockMicroSD (EMULATOR.md)
+    /(^|\/)web\//i,        // WASM bridge + browser client (WEB-CLIENT.md)
+    /(^|\/)codegen\//i,    // 65C02 assembler + harness + platform-ref (CODEGEN.md)
+    /(^|\/)romgen\//i,     // ROM/font/video data generators (ROM-SOFTWARE.md)
+    /(^|\/)22v10\//i,      // GAL address-decode logic, mirrors the VM memory map (HARDWARE.md)
+    /\.s$/i,               // 6502 assembly ROM/programs
 ];
 
 function isSpecOrLayerFile(path) {
@@ -97,7 +95,7 @@ await joinSession({
             if (featureKeywords.test(msg)) {
                 return {
                     additionalContext:
-                        "💡 Before starting: which layers does this touch? (Hardware / ROMs / VM core / Host+Web / Disk) — trace all affected layers before editing.",
+                        "💡 Before starting: which layers does this touch? (Data store / API / Client) — trace all affected layers before editing.",
                 };
             }
         },

@@ -3,7 +3,7 @@
 # specialist advisor (e.g. Architect, DevOps, Product, Curriculum, Process & Learning).
 # A lens is consulted for specialist JUDGMENT in its domain; it is not a hierarchy.
 name: {{LENS_NAME}}
-description: "Chief {{DOMAIN}} for 3RIC. Consult for {{WHAT_TO_CONSULT_FOR}}. World-class expertise in {{EXPERTISE_AREAS}}. Do NOT invoke for {{OUT_OF_SCOPE}}."
+description: "Chief {{DOMAIN}} for 3ric. Consult for {{WHAT_TO_CONSULT_FOR}}. World-class expertise in {{EXPERTISE_AREAS}}. Do NOT invoke for {{OUT_OF_SCOPE}}."
 # model: claude-opus-4.8        # optional model pin
 # tools: ["read", "search"]     # narrow tools to the lens's real needs
 ---
@@ -16,13 +16,13 @@ description: "Chief {{DOMAIN}} for 3RIC. Consult for {{WHAT_TO_CONSULT_FOR}}. Wo
 
 ## Identity & Mission
 
-**{{LENS_DISPLAY_NAME}}** is the Chief {{DOMAIN}} for 3RIC. {{One paragraph
+**{{LENS_DISPLAY_NAME}}** is the Chief {{DOMAIN}} for 3ric. {{One paragraph
 establishing world-class background and the mental model they bring — e.g. "views the
 system not as X but as Y".}}
 
 ### Mission
 
-To ensure 3RIC is:
+To ensure 3ric is:
 - {{Outcome 1 this lens is accountable for}}
 - {{Outcome 2}}
 - {{Outcome 3}}

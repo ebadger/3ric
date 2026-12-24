@@ -1,4 +1,4 @@
-# 3RIC — Learnings (Rules Digest)
+# 3ric — Learnings (Rules Digest)
 
 > The always-loaded **Tier 1 rules digest**: durable rules + the one-line WHY that makes
 > each correct. Full narratives live in `docs/learnings/`, read on demand.
@@ -35,11 +35,12 @@
 ## Workflow Rules (numbered — the canonical operating contract)
 
 **§1. Layer checklist.** Before committing a change, verify every layer it could touch
-(e.g. Hardware → ROMs → VM core → Hosts/Web → Disk, plus the umbrella spec) for impact. WHY:
-missing one layer silently breaks the only path the data actually flows through.
+(e.g. 6502 ROM/software → Emulator VM core (C++) → Web bridge/WASM client, plus the codegen
+platform-ref, the 22V10 GAL decode, and the umbrella spec) for impact. WHY: the memory map
+and soft switches are a shared contract — missing one mirror silently breaks it.
 
 **§2. Think in data flow, not documents.** Specify every link of
-`User action → request → server logic → write → read → response → render`.
+`keypress / soft-switch → CPU Step() → memory/device → framebuffer/serial → host → canvas`.
 
 **§3. Specs before code.** Specs are the source of truth; code follows specs. Update the
 spec in the same change.
@@ -52,6 +53,11 @@ call. WHY: instruction files changed mid-session aren't in context until re-read
 any `git reset --hard`/branch change re-read `LEARNINGS.md`, `MISSION.md`,
 `copilot-instructions.md`. **Auto-merge exceptions** are narrow, markdown-only paths
 (e.g. `docs/learnings/` per `learnings/README.md`); everything else needs a PR + approval.
+For review feedback, ask ebadger before acting on every **BLOCK**, and before any recommended
+non-blocking fix projected to take more than one minute. Present every proposed option with
+an end-to-end engineering estimate and a recommendation, then wait for the call. Sub-minute
+non-blocking fixes remain autonomous. WHY: protect mission-clock work from review churn while
+keeping consequential tradeoffs human-owned.
 
 **§6. Always check PR state before pushing.** `git fetch origin main` then
 `gh pr view <n> --json state`; if **MERGED**, branch fresh off `origin/main`
@@ -67,29 +73,33 @@ branches explicitly (`git branch -D` + `git push origin --delete`).
 
 ---
 
-## Seed engineering rules (universal — keep or prune to taste)
+## Seed engineering rules (3ric — keep or prune as real learnings accrue)
 
-- **A documented-but-unbuilt endpoint is a tracked gap, not a freebie.** Grep the client
-  for hardcoded/demo data papering over it.
-- **Frontends must NEVER fabricate domain data** for a missing endpoint — render an
-  explicit empty/"not available" state. WHY: a `// demo` placeholder ships looking
-  identical to a real feature. After finding one, grep ALL screens for mock-derived literals.
-- **Service/unit tests do NOT prove an HTTP-contract feature works.** Do a **live
-  end-to-end smoke through the real endpoints** against the real data store before "done."
-- **Enforce critical invariants in TWO places:** an app-level guard *and* a store-level
-  constraint (e.g. a unique index), plus a test proving the constraint actually blocks the
-  violation.
-- **"Passes on an in-memory/dev store but fails on the real one" is the default risk** for
-  any constraint that lives only in the production schema. Test constraints against a real
-  instance of your production engine.
+- **Native and WASM builds must stay behavior-identical.** Shared VM/WozLib/SD sources may
+  diverge only behind `__EMSCRIPTEN__`/`PLATFORM_WEB` guards; verify a core change in *both*
+  the Windows build and `web/build.ps1` + `web/test_boot.cjs` before "done." WHY: the browser
+  demo is the only build most people ever run.
+- **The memory map is a cross-layer contract.** `vm.h` `MM_*` is mirrored by the 22V10 GAL,
+  the web bridge, and `codegen/platform-ref.*`. Change one → update all in the same commit and
+  regenerate the ref (`gen_platform_ref.mjs`). WHY: a silent map drift makes programs
+  load/decode at the wrong address and fail only at runtime.
+- **Never fake emulation output.** An unimplemented opcode/device/soft-switch must be
+  observable (assert/log/explicit unimplemented), never a plausible-looking fake value. WHY:
+  fabricated results look identical to a working feature and hide the gap.
+- **Prove 6502/CPU changes on the emulator, not by reading code.** Run the relevant
+  `Badger6502VMTest` cases and/or a `run6502.mjs` check with an explicit expected
+  serial/screen/halt before shipping. WHY: instruction/flag bugs are invisible in review and
+  surface only as wrong program behavior.
+- **A documented-but-unbuilt opcode/routine is a tracked gap, not a feature.** Record it in
+  the layer spec's Implementation Status and make the emulator surface it explicitly.
 
 ---
 
 ## Project-specific clusters (fill these in)
 
-> Add topic-clustered rules here as your project earns them — e.g. `## Data & money paths`,
-> `## Frontend / caching`, `## Deploy / ops`. New learnings merge into the relevant cluster
-> **under the cap**. See `docs/learnings/README.md` for the capture → distill → promote flow.
+> Add topic-clustered rules here as the project earns them — e.g. `## Emulation accuracy`,
+> `## WASM/native parity`, `## Build & deploy (Pages)`. New learnings merge into the relevant
+> cluster **under the cap**. See `docs/learnings/README.md` for the capture → distill → promote flow.
 
 ---
 

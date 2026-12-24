@@ -45,7 +45,7 @@ this is fine." Judge the code as written against the spec and reality.
 1. **Correctness bugs** — logic errors, off-by-one, null/None, race conditions, wrong async/await, bad error handling.
 2. **Security** — authn/authz gaps, injection, secrets in code, unsafe deserialization, missing input validation, IDOR.
 3. **Data integrity & the critical path** — anything touching money, irreversible actions, eligibility/authorization decisions, schema/migrations, or stored user data. Treat this as the worst place to ship a bug.
-4. **Cross-layer breakage** — hardware ↔ ROM ↔ VM core ↔ host/web drift; a memory-map / I/O-register or ROM change not mirrored across the WinUI host, the WASM web build, and the GAL/schematic.
+4. **Cross-layer breakage** — Data store ↔ API ↔ Client drift; contract/shape mismatches; missing migration for a schema change.
 5. **Missing or weak tests** — untested branch, happy-path-only, assertion that can't fail.
 6. **Performance / resource** — N+1 queries, unbounded loops, payload bloat, cost on constrained clients.
 

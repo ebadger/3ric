@@ -44,7 +44,6 @@ models as they change.
 
 ## Customize for your project
 
-- Placeholders are already stamped for 3RIC. `template-agent.md` / `template-lens-agent.md` keep their `{{LENS_NAME}}`-style placeholders **on purpose** — they're skeletons to fill in when you add a new agent.
 - Update reviewer `model:` pins to the current strongest model from each vendor.
 - Build out your own lenses (e.g. Architecture, DevOps, Product, Domain-Expert,
   Process & Learning) from `template-lens-agent.md` as the project needs them — but heed

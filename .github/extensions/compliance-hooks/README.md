@@ -34,12 +34,13 @@ action (or restart the session).
 ## Customize for your project
 
 - **`SPEC_PATTERNS`** in `extension.mjs` — the regexes that decide a "layer file" was
-  edited (triggers the cross-layer check). Point them at your data-store / API /
-  client directories.
+  edited (triggers the cross-layer check). For 3ric they point at the layer dirs
+  `specs/`, `emulator/`, `web/`, `codegen/`, `romgen/`, `22v10/`, and `*.s` sources.
 - **`featureKeywords`** — words that trigger the "which layers?" nudge.
 - **Tool names** — the shell-detection covers `powershell`, `bash`, and `shell`. Trim
   to your environment if desired.
-- **Owner/handle references** were stamped to `ebadger` at instantiation — no action needed.
+- **`ebadger` / `ebadger/3ric`** — already stamped in for this repo; update them only
+  if the owner or repo slug changes.
 
 ## Honest scope
 

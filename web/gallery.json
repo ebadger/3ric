@@ -1,0 +1,177 @@
+{
+  "version": 1,
+  "_readme": "Community Gallery manifest for 3RIC Studio. Each entry becomes a card on gallery.html with a one-click 'Run & Remix' link into the in-browser editor. To feature your own program: add its .s source under codegen/programs/ (build.ps1 stages every codegen/programs/*.s into web/programs/) and append an entry below, then open a pull request. Fields: title (required), author, authorUrl, mode (Hi-res|Lo-res|Text|Serial), description, tags[]; and a run target of either src ('programs/<name>.s') or an inline code (URL-safe base64 for ?code=), plus an optional org (hex load address, only when the source has no .org directive).",
+  "entries": [
+    {
+      "title": "Built from Bits",
+      "author": "3RIC Studio",
+      "authorUrl": "https://github.com/ebadger/3ric",
+      "mode": "Hi-res",
+      "src": "programs/hackaday.s",
+      "description": "A one-minute 65C02 showreel: starfield, 16-color plasma, rotating wireframe, and an original six-voice stereo chiptune. Every pixel and note runs on the CPU. Use 1x and click the screen for sound; 1-4 selects scenes, N/Right advances, Left goes back, Space pauses, M mutes, Q/Esc quits.",
+      "tags": ["demo", "hackaday", "hi-res", "lo-res", "music", "source"]
+    },
+    {
+      "title": "3RIC Groovebox",
+      "author": "3RIC Studio",
+      "authorUrl": "https://github.com/ebadger/3ric",
+      "mode": "Text",
+      "src": "programs/groovebox.s",
+      "description": "Six-voice, 16-step stereo groovebox on the real Mockingboard interface. Make beats with a gamepad or keyboard; click once for sound and use native 1x speed.",
+      "tags": ["music", "mockingboard", "gamepad", "creative"]
+    },
+    {
+      "title": "Hello, KansasFest 2026",
+      "author": "3RIC Studio",
+      "authorUrl": "https://github.com/ebadger/3ric",
+      "mode": "Text",
+      "src": "programs/kfest.s",
+      "description": "3RIC Studio's zero-install greeting to the Apple II crowd for KansasFest 2026 — a framed text welcome you can run, remix, and re-share right in the browser. No install, no account.",
+      "tags": ["demo", "text", "kansasfest", "greeting"]
+    },
+    {
+      "title": "Matrix Rain",
+      "author": "3RIC Studio",
+      "authorUrl": "https://github.com/ebadger/3ric",
+      "mode": "Hi-res",
+      "src": "programs/matrix.s",
+      "description": "Falling green code with bright heads and fading trails, drawn entirely by the 6502. Runs at native 1x speed; SPACE pauses/resumes, Q or Esc quits.",
+      "tags": ["demo", "hi-res", "matrix", "animation"]
+    },
+    {
+      "title": "SUNSLING",
+      "author": "3RIC Studio",
+      "authorUrl": "https://github.com/ebadger/3ric",
+      "mode": "Hi-res",
+      "src": "programs/sunsling.s",
+      "description": "An original two-player orbital duel: gravity bends ships and torpedoes around a lethal sun. Two SNES pads or keyboard: P1 A/D turn, W/S burn/coast, F fire, E jump; P2 J/L, I/K, U, O. Keyboard burn stays on until coast. Enter/Start launches, first to five wins. Native 1x; P pauses, Q/Esc quits.",
+      "tags": ["game", "hi-res", "two-player", "gravity", "gamepad"]
+    },
+    {
+      "title": "STAR DUEL",
+      "author": "3RIC Studio",
+      "authorUrl": "https://github.com/ebadger/3ric",
+      "mode": "Hi-res",
+      "src": "programs/spacewar.s",
+      "description": "Two-player gravity war around a central sun. Rotate, thrust, and fire with two SNES pads or a split keyboard; wrap the playfield and don't fall into the well. First to 5 kills wins. Q/Esc quits.",
+      "tags": ["game", "hi-res", "two-player", "gamepad"]
+    },
+    {
+      "title": "PULSAR DUEL",
+      "author": "3RIC Studio",
+      "authorUrl": "https://github.com/ebadger/3ric",
+      "mode": "Hi-res",
+      "src": "programs/pulsar.s",
+      "description": "Two darts trapped in the gravity well of a pulsar. You start in orbit, not at rest — thrust changes your orbit, it doesn't steer you. Torpedoes fall toward the well too, so bank them around it. Two SNES pads or a split keyboard; the playfield wraps on both axes. Hyperspace gets you out of trouble — except one time in eight, when it doesn't. First to 5 wins; Q/Esc quits.",
+      "tags": ["game", "hi-res", "two-player", "gamepad", "gravity"]
+    },
+    {
+      "title": "Swarm",
+      "author": "3RIC Studio",
+      "authorUrl": "https://github.com/ebadger/3ric",
+      "mode": "Hi-res",
+      "src": "programs/swarm.s",
+      "description": "Space-invaders-style fixed shooter — hold the ground line against a descending alien swarm.",
+      "tags": ["shooter", "hi-res", "game"]
+    },
+    {
+      "title": "Rocks",
+      "author": "3RIC Studio",
+      "authorUrl": "https://github.com/ebadger/3ric",
+      "mode": "Hi-res",
+      "src": "programs/rocks.s",
+      "description": "Vector asteroids-style shooter — rotate, thrust with real inertia, and blast splitting rocks.",
+      "tags": ["shooter", "hi-res", "game"]
+    },
+    {
+      "title": "Jungle Quest: Sunstone Run",
+      "author": "3RIC Studio",
+      "authorUrl": "https://github.com/ebadger/3ric",
+      "mode": "Hi-res",
+      "src": "programs/jungle.s",
+      "description": "Six-screen jungle platformer — master jumps, duck bats, release a vine, recover four glyphs, and open the Sun Temple.",
+      "tags": ["platformer", "hi-res", "game"]
+    },
+    {
+      "title": "Snake",
+      "author": "3RIC Studio",
+      "authorUrl": "https://github.com/ebadger/3ric",
+      "mode": "Lo-res",
+      "src": "programs/snake.s",
+      "description": "Classic snake — grow by eating food, steer with the arrows or WASD; Q quits.",
+      "tags": ["arcade", "lo-res", "game"]
+    },
+    {
+      "title": "Game of Life",
+      "author": "3RIC Studio",
+      "authorUrl": "https://github.com/ebadger/3ric",
+      "mode": "Lo-res",
+      "src": "programs/life.s",
+      "description": "Conway's Game of Life on a toroidal 40x48 colour grid; press SPACE to reseed.",
+      "tags": ["simulation", "lo-res"]
+    },
+    {
+      "title": "Blocks",
+      "author": "3RIC Studio",
+      "authorUrl": "https://github.com/ebadger/3ric",
+      "mode": "Text",
+      "src": "programs/blocks.s",
+      "description": "Falling-block stacker — clear lines in a 10x20 well before the pieces reach the top.",
+      "tags": ["puzzle", "text", "game"]
+    },
+    {
+      "title": "Bricks",
+      "author": "3RIC Studio",
+      "authorUrl": "https://github.com/ebadger/3ric",
+      "mode": "Text",
+      "src": "programs/bricks.s",
+      "description": "Brick-breaker — clear the wall with a bouncing ball and a paddle.",
+      "tags": ["arcade", "text", "game"]
+    },
+    {
+      "title": "Paddles",
+      "author": "3RIC Studio",
+      "authorUrl": "https://github.com/ebadger/3ric",
+      "mode": "Text",
+      "src": "programs/paddles.s",
+      "description": "Two-paddle tennis — first to 7 points wins.",
+      "tags": ["arcade", "text", "game"]
+    },
+    {
+      "title": "2048",
+      "author": "3RIC Studio",
+      "authorUrl": "https://github.com/ebadger/3ric",
+      "mode": "Text",
+      "src": "programs/2048.s",
+      "description": "The classic 4x4 2048 sliding-tile puzzle — combine tiles to reach 2048.",
+      "tags": ["puzzle", "text", "game"]
+    },
+    {
+      "title": "Minesweeper",
+      "author": "3RIC Studio",
+      "authorUrl": "https://github.com/ebadger/3ric",
+      "mode": "Text",
+      "src": "programs/mines.s",
+      "description": "Turn-based Minesweeper on a 16x16 board — flag the mines and clear the field.",
+      "tags": ["puzzle", "text", "game"]
+    },
+    {
+      "title": "Hello, world",
+      "author": "3RIC Studio",
+      "authorUrl": "https://github.com/ebadger/3ric",
+      "mode": "Serial",
+      "src": "programs/hello.s",
+      "description": "A tiny greeting printed via COUT ($FDED), then BRK back to the monitor — the perfect starting point for your first 3RIC program.",
+      "tags": ["demo", "serial", "starter"]
+    },
+    {
+      "title": "Bouncing Ball",
+      "author": "scottybe",
+      "authorUrl": "https://github.com/scottybe",
+      "mode": "Hi-res",
+      "src": "programs/bouncing-ball.s",
+      "description": "Like the Amiga demo but not an illusion - a bouncing, rotating checkerboard ball rendered live in 3D on the 65C02. Optimized for over 10x fewer CPU cycles at native speed. Any key exits.",
+      "tags": ["demo", "hi-res", "animation"]
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # Session Start Instructions
 
-You are starting a session on **3RIC** — A from-scratch 65C02 homebrew computer (Badger6502) — built gate-up and documented so anyone can build the hardware or boot it in a browser.
+You are starting a session on **3ric** — a from-scratch Apple-II-class 65C02 computer built and documented as a learn-by-building project
 
 ## Mandatory Reading (start of every session)
 
@@ -30,7 +30,7 @@ already MERGED/CLOSED — the backstop for Core Rules 5 & 6. See `.githooks/READ
 
 1. **Never self-merge.** Open a PR and give ebadger the link. (§5)
 2. **Specs first, code second.** (§3)
-3. **Trace all layers** — Hardware → ROMs → VM core → Hosts (WinUI · Web) → Disk — for any memory-map / I/O / ROM change. (§1–2)
+3. **Trace all layers** — Data store → API/Service → Client — for any stored-data feature. (§1–2)
 4. **Commit atomically** across layers/specs. (§4)
 5. **Check PR state before pushing** (`gh pr view <number> --json state`; if MERGED, branch
    fresh off `origin/main`). (§6, also enforced by the `.githooks/pre-push` hook.)

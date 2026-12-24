@@ -37,11 +37,9 @@ body:
       label: Affected layer(s)
       description: "Trace it — most real bugs cross layers."
       options:
-        - label: "Hardware (schematic / PCB / 22V10 GAL / memory map)"
-        - label: "ROMs / firmware (monitor, BASIC, font / video ROMs)"
-        - label: "Emulator core + WinUI 3 host (C++ VM)"
-        - label: "Web (WASM) emulator"
-        - label: "Disk (WozLib floppy / micro-SD / picodisk)"
+        - label: "Data store (schema / data / constraints)"
+        - label: "API / Service (endpoint / validation / server logic)"
+        - label: "Client / UI"
         - label: "Unknown — needs investigation"
 
   - type: textarea

@@ -1,0 +1,156 @@
+# Builds the 3ric Apple-II-clone WebAssembly emulator (web/) with Emscripten and
+# publishes it to GitHub Pages. The emulator is 100% client-side, so Pages hosts
+# the whole thing as static files — visitors need no GitHub account.
+#
+# The live site is served at the repo's project Pages URL:
+#   https://ebadger.github.io/3ric/
+name: Deploy emulator to Pages
+
+on:
+  push:
+    branches: [main]
+    # Only rebuild when something the emulator is compiled from changes.
+    paths:
+      - 'web/**'
+      - 'emulator/Badger6502VMLib/**'
+      - 'emulator/WozLib/**'
+      - 'emulator/MockMicroSD/**'
+      - 'emulator/Data/**'
+      - 'emulator/WozFileTestApp/testdata/**'
+      # The in-browser editor stages these into the site (see web/build.ps1),
+      # so republish when the assembler or the sample sources change.
+      - 'emulator/AICodeGen/**'
+      - 'codegen/tools/asm6502.mjs'
+      - 'codegen/tools/wozgen.mjs'
+      - 'codegen/tools/bouncing-ball.test.mjs'
+      - 'codegen/tools/fixtures/bouncing-ball-baseline.json'
+      - 'codegen/tools/groovebox.test.mjs'
+      - 'codegen/tools/matrix.test.mjs'
+      - 'codegen/tools/hackaday.test.mjs'
+      - 'codegen/tools/sunsling.test.mjs'
+      - 'codegen/programs/**'
+      - 'codegen/challenges/**'
+      - 'codegen/platform/**'
+      - 'codegen/tools/*challenges*'
+      - 'codegen/tools/challenge-baseline.mjs'
+      - 'codegen/tools/tts-entry*'
+      - 'codegen/tools/check-tts.mjs'
+      - 'codegen/tools/fixtures/tts-check-*'
+      # The shipped SD card (emulator/Data/sd.zip) is checked against the sources
+      # it is built from (make-sd-card.test.mjs) before each publish.
+      - 'codegen/tools/make-sd-card*.mjs'
+      - 'codegen/tools/port-dirtbike.mjs'
+      - 'codegen/tools/ultima5/fat32.mjs'
+      - 'codegen/patches/dirtbike/**'
+      - '.github/workflows/deploy-pages.yml'
+  # Allow manual runs from the Actions tab.
+  workflow_dispatch:
+
+# Least-privilege token plus the permissions the Pages deploy needs.
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Never run two deployments at once; let an in-flight deploy finish.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # make_sd_sparse.py + build.ps1's sd.v2.sparse generation need `python`.
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # Pins the same Emscripten the project is developed against (web/README.md).
+      # Adds em++ to PATH for later steps and caches the toolchain between runs.
+      - name: Set up Emscripten
+        uses: mymindstorm/setup-emsdk@v16
+        with:
+          version: 6.0.1
+          actions-cache-folder: emsdk-cache
+
+      # pwsh is preinstalled on ubuntu-latest. build.ps1 detects the non-Windows
+      # host and invokes em++ directly (no emsdk_env.bat / cmd.exe round-trip).
+      - name: Build WebAssembly emulator
+        run: pwsh -File web/build.ps1
+
+      - name: Test WebAssembly emulator
+        run: |
+          node web/test_emulation_clock.cjs
+          node web/test_audio_worklet.cjs
+          node web/test_audio_pacing.cjs
+          node web/test_mockingboard.cjs
+          node web/test_gamepad.cjs
+          node codegen/tools/groovebox.test.mjs
+          node web/test_virtual_keyboard.cjs
+          node web/test_debugger.cjs
+          node web/test_keyboard.cjs
+          node web/test_boot.cjs
+          node web/test_embed.cjs
+          node web/test_sd.cjs
+          node codegen/tools/make-sd-card.test.mjs
+          node web/test_woz_validation.cjs
+          node web/test_sound_default.cjs
+          node web/test_woz_download.cjs
+          node codegen/tools/bouncing-ball.test.mjs
+          node codegen/tools/matrix.test.mjs
+          node codegen/tools/hackaday.test.mjs
+          node codegen/tools/sunsling.test.mjs
+          node web/test_hackaday_page.cjs
+          node codegen/tools/challenges.test.mjs
+          node codegen/tools/tts-entry.test.mjs --runtime
+          node codegen/tools/check-tts.mjs --all
+          node codegen/tools/build-challenges.mjs
+          node web/test_challenges.mjs
+          python web/test_serve.py
+
+      # Stage only what the page needs (not the C++/test sources) as the site root.
+      - name: Stage site
+        run: |
+          mkdir -p _site
+          cp web/index.html web/emulation-clock.js web/audio-worklet.js web/gamepad.js web/virtual-keyboard.js web/debugger.js web/gallery.html web/tutorials.html web/story.html web/gallery.json web/llms.txt web/robots.txt web/sitemap.xml web/badger6502.js web/badger6502.wasm _site/
+          cp web/asm6502.mjs web/wozgen.mjs _site/
+          cp web/hackaday.html _site/
+          cp web/challenges.html web/challenges.css web/challenge-copy.js _site/
+          mkdir -p _site/challenges/tts
+          cp web/challenges/tts/index.html _site/challenges/tts/
+          cp -r web/challenges/tts/v1 _site/challenges/tts/v1
+          cp -r web/media _site/media
+          cp -r web/data _site/data
+          cp -r web/programs _site/programs
+          ls -la _site _site/data _site/programs
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

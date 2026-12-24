@@ -1,4 +1,4 @@
-# 3RIC — Roles: Lenses & Gates
+# 3ric — Roles: Lenses & Gates
 
 > The main session does the work. The agents below are **lenses** you consult for
 > specialist judgment, not a corporate hierarchy you route paperwork through.
