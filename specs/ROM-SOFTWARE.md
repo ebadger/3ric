@@ -57,6 +57,45 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
   Files that are not that initial `BRUN` (snapshots, disk images, save data) are 8.3
   only and do not embed an address (`SNAP.BIN`, `GAME.BIN`). Folders already described
   below predate this rule; apply it when preparing a card for the machine and for new ports.
+- **Carmen SD ports:** `codegen/tools/port-carmen.mjs` takes the owner's educational
+  media and an output directory. Launch each game from its own folder (`CD WORLD`,
+  `CD EUROPE`, `CD TIME` or `CD HELL`, then `BRUN CARM0800.PRG 0800`). Replace
+  Apple storage calls with reads from local FAT32 files using the existing ROM.
+  Keep keyboard input through `$C000/$C010` and display through the machine's
+  text/hires pages. Keep the original media, ROM, VM and public card unchanged.
+  Never include game data in the repository or silently accept incompatible editions.
+  - Each `CARM0800.PRG` requires its own writable, **contiguous** `CASES.DAT`.
+    The loader checks ROM routines (`$E100-$F2FF`), file length, FAT chain and
+    a 16-byte edition tag. The tag pairs the files; it is not a runtime checksum
+    of writable data. Use trusted cards. After resolving the file in the current
+    directory, the resident borrows DOS workspace `$CC00-$CDFF` and buffer
+    `$C800-$C9FF`. It preserves `$B0-$BF`, maps ROM for `$E1B9/$E21C`, and
+    restores the caller's bank for copying. Reads and read-modify-writes are
+    bounded by the pack, with writes limited to the mutable tail. The `$CF00`
+    interrupt code is the Wizardry I PS/2 forwarder with a zero bank-1 signature
+    at `$DFFF`. Do not remove the card or reset during a transfer.
+  - **World:** reconstruct the front disk's saved RAM and display `TITLE`.
+    A key enters the game's `$61BF` handler. The `$F003` vector supplies whole
+    tracks from the back disk; the separate `$99B6` roster call writes one
+    half-sector at a time on track 34.
+  - **Europe:** replace B's file service at `$1B00` and the `$DC1F` auxiliary
+    overlay copy. Stream the original modules to their game-selected addresses;
+    the two parts of each `SIDE.2:DATA` record load at `$1200` and `$7600`.
+    The two language-card banks hold the engine and reference material.
+    `F`, `G` and `H` occupy writable slots.
+  - **Time:** relocate machine-code `STARTUP` and run the original `C4` modules.
+    `$BF00` handles this release's open, close, get EOF, set mark, read and write
+    parameter blocks; `$BF11` implements its `$C311` auxiliary moves using 64 KiB
+    of SD scratch, not extra physical RAM. Select keyboard instead of probing
+    analog paddles. The pack includes `C4ROS`, `HFF` and 24 `C4S` save slots.
+    This is not general ProDOS or double-hires support.
+  - **Hell:** `hell.s` replaces the Applesoft control loop, using the archive's
+    `WIHICS.ML` graphics, music, scripts, dossiers, portraits and both scenarios.
+    The native loop starts at scenario selection, uses keyboard menus, an XOR
+    map marker and yes/no confirmations. Relocated scenario state at `$6B00-$95FF`
+    includes inventory, remaining turns, questions and one-time clue rewards.
+    Save and restore copy this state to/from one slot, initially the supplied
+    saved game. There is no Apple BASIC `STORE` export.
 - **Archon compatibility experiment:** an image-specific, disk-only adapter for the
   owner-supplied WOZ2 with SHA-256
   `a7722abdfc42ef7372b5183283b6f55464c3817b1c855256186cb5c30e600c8d`.
@@ -1072,6 +1111,7 @@ audio`; the program separately writes its editor and playhead into text video RA
 
 | Item | Status | Notes |
 |------|--------|-------|
+| Carmen SD ports | Experimental / emulator-verified | `port-carmen.test.mjs` boots through ROM DOS. With `CARMEN_DISKS`: World registration and city, Europe sign-in and investigation, Time Personnel and first time trip, Hell both scenarios, questioning, item and save/reload. Physical board, completed cases, promotions, later time travel and endgames unverified. |
 | 3RIC Talks v1 challenge contract | Implemented; no engines yet | Original dual-AY TTS, bank-aware RAM rules, reusable ABI and separate source/PR submissions. No speech or hardware result claimed. |
 | System ROM (monitor / DOS shell / FAT32) | Shipped | `badger6502.bin`; boots to monitor. |
 | Microsoft BASIC | Shipped | `$9000–$BFFF`; not Applesoft (known gap). |

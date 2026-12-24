@@ -81,6 +81,7 @@ pwsh codegen\tools\port-ultima1.native.ps1  # Ultima I pad glue: real PS/2 frame
 & $node codegen\tools\port-wizardry1.test.mjs # Wizardry I block driver on ROM DOS + SD, 3 cluster layouts (WIZ1_DISKS = real disks)
 pwsh codegen\tools\port-wizardry1.native.ps1  # Wizardry I resident through the native PS/2 harness (MSVC)
 & $node codegen\tools\port-dirtbike.test.mjs  # Dirt Bike SD files, pads, Apple II speed on ROM DOS (DIRTBIKE_DSK = real disk)
+& $node codegen\tools\port-carmen.test.mjs    # SD pack I/O; CARMEN_DISKS = educational folder for all four games
 ```
 
 C++ CPU unit tests (`emulator/Badger6502VMTest`, MSTest): **Test → Run All Tests** in
@@ -208,6 +209,25 @@ secrets. Nothing to configure and nothing to commit. (The only "secret" is the s
   `codegen\tools\patch-archon.mjs` creates a separate local WOZ without changing the
   ROM or VM. Native PS/2/LED and WASM board/combat checks pass; hardware confirmation
   remains open. See [`docs/porting-logs/archon.md`](../docs/porting-logs/archon.md).
+- **Carmen games (experimental, local SD only):** run
+  `node codegen\tools\port-carmen.mjs <educational-folder> <new-output-folder>`
+  on the owner's archives. Copy `WORLD`, `EUROPE`, `TIME` and `HELL` to the root of a
+  writable FAT32 card. Keep each loader and its `CASES.DAT` together. If DOS reports
+  `NOT CONTIGUOUS`, copy the folder to a card with enough contiguous free space.
+  Back up the data files before replacing them: they contain the rosters and saves.
+  Start at `>` with `CD WORLD` (or another folder), then `BRUN CARM0800.PRG 0800`.
+  Wait for disk activity to finish before powering off to switch games.
+  - **World / Europe:** press a key at the title, sign in, and follow the prompts.
+    Use the arrows and Return to investigate. Geography and names reflect the period.
+  - **Time:** press Space during the intro. Allow time for the SD-backed graphics
+    cache to fill. Press Return at the elevator. Use Down three times and Return
+    for floor 2, then Down three more times and Return for the Personnel door.
+    Continue and type a name to enroll. Arrow keys cycle targets; Return selects.
+  - **Where in Hell Is Carmen Santiago?** (the separate Dante game): choose a
+    scenario, read dossiers or select Start game. Arrows move, Return selects,
+    Esc backs out. Keep *Inferno* handy. Save replaces one game.
+  - All four reached interactive play in WASM; no board trial or completed campaign.
+    See [ROM & software](../specs/ROM-SOFTWARE.md) for compatibility limits.
 - **Ultima V (SD-card port, experimental):** `node codegen\tools\port-ultima5.mjs <disks> <out>`
   converts the owner's eight ProDOS disk sides into a `U5\` folder; copy it to the
   card, then `CD U5` and `BRUN U5.PRG 0800`. Game data stays local. A shim replaces
