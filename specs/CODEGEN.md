@@ -45,6 +45,7 @@ graphics / registers → produce a `.PRG` that also `BRUN`s on real hardware.
 | `port-lemonade.mjs` | Converts the Lemonade Stand DOS 3.3 disk into `LEMONADE.PRG` (`BRUN LEMONADE.PRG 0800`); see `ROM-SOFTWARE.md`. Retokenizes the Applesoft program for the ROM BASIC, rewrites lo-res and monitor calls, and refuses any other disk hash. Game data never enters the repository. |
 | `port-defender.mjs` | Converts the Defender DOS 3.3 disk into `DEFENDER.PRG` (`BRUN DEFENDER.PRG 0800`); see `ROM-SOFTWARE.md`. Replaces the keyboard poll and the fire hook, and paces the attract loop and gameplay slices. Game data never enters the repository. |
 | `port-shamus.mjs` | Converts the Shamus DOS 3.3 disk into a micro-SD `SHAMUS/` folder (`SHAM0800.PRG`, `SNAP.BIN`, `GAME.BIN`); see `ROM-SOFTWARE.md`. Loads the language-card snapshot and the game, and records the bank around the copy. Game data never enters the repository. |
+| `port-carmenusa.mjs` | Convert the owner's two DOS-order Where in the USA Is Carmen Sandiego? disks (`.dsk` or `.dsk.gz`) into a local `CARMEN/` folder. Warn and skip malformed or oversized gzip candidates. Validate the edition before writing, keep the inputs intact and refuse to overwrite an existing folder. See `ROM-SOFTWARE.md`. |
 | `wozedit.mjs` | Node-only checked WOZ2 sector reading/editing, reusing the dual-use `wozgen.mjs` CRC and 6-and-2 codec. Preserves non-edited bitstream and metadata bytes. |
 
 **Platform reference (`codegen/platform/`)** — the generator's machine/human contract:
@@ -168,5 +169,6 @@ breakpoints and current-PC highlighting.
 | Defender PRG converter | Experimental / emulator-verified | `port-defender.test.mjs` assembles the loader and checks the patch sites. With `DEFENDER_DSK`, the original disk draws the hires title, starts a wave, climbs and fires from the pad. Game images stay outside the repository. |
 | Shamus SD-card converter | Experimental / emulator-verified | `port-shamus.test.mjs` covers the loader on a synthetic card (snapshot, game, vectors, a wrong snapshot). With `SHAMUS_DISK`, the original disk reaches the difficulty menu and draws room 0. Game images stay outside the repository. |
 | Shipped micro-SD card builder | Implemented | `make-sd-card.mjs` + `make-sd-card.test.mjs` (in the Pages build): the card is the upstream Dirt Bike release plus exactly `port-dirtbike.mjs`'s patches, built by the committed loader and resident, with the GPL v3 notices; `DIRTBIKE_DSK` adds a byte-for-byte rebuild. |
+| Carmen USA SD-card converter | Experimental / emulator-verified | `port-carmenusa.test.mjs` runs the disk driver on synthetic FAT32 cards. `CARMENUSA_DISKS` adds a real case through investigation, travel, save and resume after reset. Game data stays local. |
 | Sample programs | Shipped | `codegen/programs/hello.s`; games under `emulator/AICodeGen/`. |
 | AI-contributor entry point | Shipped | `web/llms.txt` + `CONTRIBUTING.md`; `prompt-system.md` closes the loop to the gallery. |
