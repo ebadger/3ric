@@ -85,10 +85,10 @@ them headlessly on the same WASM core. The "why" lives in `docs/MISSION.md`.
 | MS-BASIC from the DOS shell (`BRUN BASIC.PRG 0800`, locally generated) with SD-card `LOAD`/`SAVE "NAME"` | Implemented / emulator-verified |
 | Physical PS/2 input during picodisk activity | Known gap: READY stalls can misalign the ROM decoder until reset (see `ROM-SOFTWARE.md`) |
 | Physical PS/2 `+`, fast-keyboard Shift/Ctrl | Known gaps: no ROM key gives `+` (disk BASIC reads Shift+= as `+`); bit periods under 98 cycles race modifier handling in the model (see `ROM-SOFTWARE.md`) |
-| Micro-SD FAT32 + ROM DOS shell | Shipped |
+| Micro-SD FAT32 + ROM DOS shell | Shipped (the card holds Dirt Bike, GPL v3) |
 | Slot-4 dual-AY Mockingboard | Shipped |
 | WebAssembly browser build + in-browser assembler | Shipped |
-| Embeddable/fullscreen web player + WOZ URL auto-boot | Implemented |
+| Embeddable/fullscreen web player + WOZ URL auto-boot + SD-card `?brun=` launch | Implemented |
 | Browser source debugger + ROM debug correlation | Shipped |
 | DOS 3.3 / Applesoft-dependent disks | Not supported (this clone's BASIC is generic MS-BASIC, not Applesoft) |
 | Hardware (KiCad/PCB/74-series logic) | Final build uses 74-series address decoding; development is documented in the build series |
