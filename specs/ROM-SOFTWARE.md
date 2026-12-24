@@ -57,6 +57,23 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
   Files that are not that initial `BRUN` (snapshots, disk images, save data) are 8.3
   only and do not embed an address (`SNAP.BIN`, `GAME.BIN`). Folders already described
   below predate this rule; apply it when preparing a card for the machine and for new ports.
+- **Merlin-8 v2.58 (ProDOS) SD port:** `CD MERLIN`, `BRUN MER0800.PRG 0800`.
+  The local converter installs the owner's command editor (language-card bank 2),
+  assembler (bank 1) and common code, with the 3RIC monitor and bank-safe PS/2
+  interrupts. It replaces ProDOS EXEC with a 40-column DOS menu, not a host
+  assembler. No auxiliary RAM, 80-column editor, linker, ProDOS peripherals or
+  multi-file assembly; no VM, ROM, web, platform-ref or hardware changes.
+  - Single-file workspace: symbols from `$1000`, source from `$4001` below `$7000`,
+    absolute object storage from `$8000` below `$B000`, separate from the assembled
+    `ORG`. Overflow or assembly errors must not enable saving/running bad output.
+  - Save new 8.3 names only in the launch directory. Source `.S` preserves Merlin
+    spacing and line endings; object `.PRG` is raw code, executable via DOS `BRUN`
+    at the displayed origin. In-memory Run accepts `$0800-$8000` and leaves Merlin;
+    save work first. Use a dedicated folder on a healthy, backed-up FAT32 card.
+    The guest needs an unused end-of-directory slot and a contiguous run of free
+    clusters in one FAT sector within the first 65,525 data clusters. It verifies
+    writes, including mirrored FATs, before publishing the entry. No replacement,
+    deletion, directory growth or recovery from interrupted writes.
 - **Archon compatibility experiment:** an image-specific, disk-only adapter for the
   owner-supplied WOZ2 with SHA-256
   `a7722abdfc42ef7372b5183283b6f55464c3817b1c855256186cb5c30e600c8d`.
@@ -1016,6 +1033,11 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
 `badger6502.bin → mapped $D000–$FFFF + banks; reset → monitor → (Disk II C600G | DOS EC5CG |
 BRUN) → user program runs → COUT/screen/serial output`.
 
+For Merlin: `keyboard -> guest EXEC / Merlin line editor -> source in RAM -> ASM ->
+object and diagnostics -> 40-column screen`. EXEC uses ROM FAT32 and SPI to load
+source or write a new source/program file on the mounted card. DOS can then load
+and execute that program without a PC or the original disks.
+
 For Matrix Rain:
 `gallery/sample source → assembler → $0800 program → $C000/$C010 pause/quit input +
 LFSR/column timers → glyph history and clipped hi-res cell writes → existing native/WASM
@@ -1074,6 +1096,7 @@ audio`; the program separately writes its editor and playhead into text video RA
 |------|--------|-------|
 | 3RIC Talks v1 challenge contract | Implemented; no engines yet | Original dual-AY TTS, bank-aware RAM rules, reusable ABI and separate source/PR submissions. No speech or hardware result claimed. |
 | System ROM (monitor / DOS shell / FAT32) | Shipped | `badger6502.bin`; boots to monitor. |
+| Merlin-8 v2.58 SD port | Experimental / emulator-verified | Original editor, `XC`, `ASM`, diagnostics, save, reload, replace, Run and post-reset DOS `BRUN`. No physical board trial. See [instructions and limits](../docs/porting-logs/merlin.md). |
 | Microsoft BASIC | Shipped | `$9000–$BFFF`; not Applesoft (known gap). |
 | Font ROM | Shipped | `fontrom.dat`. |
 | Disk II boot PROM | Shipped | `$C600`; boots self-booting WOZ images. |

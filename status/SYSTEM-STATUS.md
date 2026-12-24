@@ -67,6 +67,7 @@ $node = "C:\Users\ebadger\emsdk\node\22.16.0_64bit\bin\node.exe"
 & $node codegen\tools\pulsar.test.mjs    # PULSAR DUEL orbits, curved torpedoes, XOR draw/erase, pads
 & $node web/test_debugger.cjs            # breakpoints, stepping, source map, ROM debug lookup
 & $node web/test_sd.cjs                  # shipped SD card: mount at reset, DIR, BSAVE/BLOAD/DEL, BRUN Dirt Bike to its title
+& $node codegen\tools\port-merlin.test.mjs # Merlin SD files; MERLIN_DISK = v2.58 ProDOS Disk 1 for real editor/ASM/BRUN
 & $node codegen/tools/make-sd-card.test.mjs # the card = Dirt Bike release + converter patches + committed glue (DIRTBIKE_DSK = byte-for-byte rebuild)
 & $node web/test_disk.cjs                # boot a WOZ floppy via C600G into a hi-res title
 & $node web/test_woz_download.cjs        # Disk II boots, overlap-safe images through 34,560 bytes, size guards
@@ -203,6 +204,12 @@ secrets. Nothing to configure and nothing to commit. (The only "secret" is the s
 - **Disk gap:** DOS 3.3 / Quick-DOS and games that chain through an Applesoft auto-run
   greeting don't run — this clone's `$E000` BASIC is generic Microsoft BASIC, not Applesoft.
   Self-booting machine-code disks work.
+- **Merlin-8 v2.58 (experimental SD port):** `node codegen\tools\port-merlin.mjs <disk-1.dsk> <out>`
+  builds a local `MERLIN\` folder. `CD MERLIN`, `BRUN MER0800.PRG 0800`, then
+  `L`, `DEMO` + Return, `ASM` + Return, `Q` + Return, `R`, `Y` prints `OK`.
+  Uses the original command editor and assembler, not the browser's assembler.
+  Single-file projects; new names only; save before Run. Verified in the emulator,
+  not on the board. See [Merlin instructions](../docs/porting-logs/merlin.md).
 - **Archon compatibility candidate:** the owner-supplied disk needs a game-specific
   bank-safe input adapter; its menu/board otherwise hide the ROM NMI handler.
   `codegen\tools\patch-archon.mjs` creates a separate local WOZ without changing the

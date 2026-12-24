@@ -31,8 +31,9 @@ function volumeHeader(read) {
   return { name: String.fromCharCode(...b.subarray(5, 5 + nameLength)), bitmap: word(b, 0x27) };
 }
 
-/** Parse a 143,360-byte ProDOS image in DOS or ProDOS sector order. */
-export function readProdosImage(image) {
+/** Parse a 143,360-byte ProDOS image in DOS or ProDOS sector order.
+ * With rootFilesOnly, subdirectories are skipped (unowned then includes their blocks). */
+export function readProdosImage(image, { rootFilesOnly = false } = {}) {
   if (image.length !== IMAGE_SIZE) throw new Error(`expected a ${IMAGE_SIZE}-byte 5.25" image, got ${image.length}`);
   let read = null, header = null, order = null;
   for (const candidate of ["do", "po"]) {
@@ -51,7 +52,7 @@ export function readProdosImage(image) {
     for (let i = first ? 1 : 0; i < 13; i++) {
       const e = b.subarray(4 + i * 39, 4 + i * 39 + 39);
       const storage = e[0] >> 4;
-      if (storage === 0) continue;
+      if (storage === 0 || (rootFilesOnly && storage === 13)) continue;
       const name = String.fromCharCode(...e.subarray(1, 1 + (e[0] & 15)));
       const key = word(e, 0x11);
       const eof = e[0x15] | (e[0x16] << 8) | (e[0x17] << 16);
