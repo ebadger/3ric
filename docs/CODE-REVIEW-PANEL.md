@@ -1,34 +1,37 @@
 # Code-Review Panel — Multi-Model PR Review (mandatory for code PRs)
 
-> **Why this exists.** Every line of product code is written by one model family (the
-> primary engineering agent). A single model has consistent blind spots. Before a code
-> change ships, two reviewers running on **different model families** challenge it, so a
-> defect the primary can't see has two more chances to get caught. This is cheap
-> insurance on the thing you can't afford to get wrong: your critical path.
+> **Why this exists.** A single model has consistent blind spots. Two independent
+> reviewers from different model families give defects the author missed two more
+> chances to get caught.
 
 ## The two reviewers
 
-| Agent | File | Vendor |
+| Agent | File | Model family |
 |-------|------|--------|
-| **GPT Reviewer** (`gpt-reviewer`) | `.github/agents/gpt-reviewer.md` | a strong non-primary vendor |
-| **Gemini Reviewer** (`gemini-reviewer`) | `.github/agents/gemini-reviewer.md` | a strong third vendor |
+| **GPT Reviewer** (`gpt-reviewer`) | `.github/agents/gpt-reviewer.md` | GPT |
+| **Gemini Reviewer** (`gemini-reviewer`) | `.github/agents/gemini-reviewer.md` | Gemini |
 
-Both are **pinned** to their model via the `model:` frontmatter key and **structurally
-read-only** (`tools: ["read","search"]` — no `edit`, no shell). They return findings; they
-never touch code and never merge.
+Both reviewers are **read-only** (`tools: ["read","search"]` — no `edit`, no shell).
+They return findings; they never touch code and never merge.
 
-**Guaranteeing the model pin.** The `model:` frontmatter is the documented way to bind an
-agent to a model, but to stay safe against any invocation path that ignores it, when the
-primary agent invokes a reviewer via the `task` tool it **MUST also pass the `model`
-parameter explicitly**. Belt and suspenders: never let a reviewer silently fall back to
-the primary model — that would destroy the model diversity this whole procedure buys.
+**Select by family at review time.** Leave `model:` out of both agent files. For
+each review or re-review, choose the strongest available **GPT** and **Gemini**
+models for code review from the current `task` model list. Prefer flagship
+coding and reasoning capability over speed or cost. The author may use either
+family; the two reviewers must still be independent and from different families.
+
+Pass each selection as the `model` argument for that invocation only. If a model
+is unavailable, choose the next strongest available model in the **same family**.
+If a family is unavailable, report the gap and leave the panel incomplete. Do not
+count an unverified default or a different family as that reviewer. Record the
+model IDs actually used in the PR and scorecards, not as pins for future reviews.
 
 ## The rule (mandatory)
 
 **Before publishing a PR that contains code, the primary agent MUST:**
 
 1. Finish a complete draft implementation (reviewers need a real diff, not a plan).
-2. Invoke **both** reviewers on the diff, **passing the `model` parameter explicitly**.
+2. Invoke **both** reviewers on the same diff using the family selections above.
    - The reviewers have **no shell**, so **paste the diff (and point them at the relevant
      spec + tests)** in the prompt.
    - Do **not** feed them your own justification — independence is the point.
@@ -122,8 +125,3 @@ panel proves its worth, a hard gate can come later.
 This is net-new process machinery, which the mission-clock rule tells us to resist. It is
 justified only if it catches real defects. **Review at 30–60 days:** if the panel has not
 caught a material issue the primary missed, **slim or delete it.**
-
-## Changing the models
-
-Edit the `model:` line in each agent file. Use the latest strong reviewer from each
-vendor. Keep the two reviewers on **different vendors** — that diversity is the entire value.

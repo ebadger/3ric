@@ -81,6 +81,7 @@ pwsh codegen\tools\port-ultima1.native.ps1  # Ultima I pad glue: real PS/2 frame
 & $node codegen\tools\port-wizardry1.test.mjs # Wizardry I block driver on ROM DOS + SD, 3 cluster layouts (WIZ1_DISKS = real disks)
 pwsh codegen\tools\port-wizardry1.native.ps1  # Wizardry I resident through the native PS/2 harness (MSVC)
 & $node codegen\tools\port-dirtbike.test.mjs  # Dirt Bike SD files, pads, Apple II speed on ROM DOS (DIRTBIKE_DSK = real disk)
+& $node codegen\tools\port-221b.test.mjs     # 221B Baker Street on ROM DOS (BAKER_DISKS = folder with all three disks)
 ```
 
 C++ CPU unit tests (`emulator/Badger6502VMTest`, MSTest): **Test → Run All Tests** in
@@ -335,6 +336,14 @@ secrets. Nothing to configure and nothing to commit. (The only "secret" is the s
   returns to the DOS. WASM play covered the title, the menu, a race, the saved setting
   and a staged record; no board trial yet. See
   [`docs/porting-logs/dirt-bike.md`](../docs/porting-logs/dirt-bike.md).
+- **221B Baker Street (SD-card port, experimental):**
+  `node codegen\tools\port-221b.mjs <disks> <out>` converts the program disk and
+  both case disks (`.dsk` or `.dsk.gz`) locally. Copy the whole `BAKER` folder to
+  the FAT32 card, then `CD BAKER` and `BRUN 221B0800.PRG 0800`. Pick set 1 or 2
+  at setup; no disk swaps. Space starts/stops the die, I/J/K/L move, M shows
+  the map. Choose joystick for either SNES pad. Both sets reached the rating
+  screen in WASM; the board is untried. See the
+  [porting guide](../docs/porting-logs/221b-baker-street.md).
 - **Disk II spin-up gap:** after the motor stops, the emulated drive gives no data for
   one second after motor-on, so Apple Pascal disks report error 9 between slow
   accesses (recorded in `EMULATOR.md`; not changed).

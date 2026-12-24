@@ -778,6 +778,34 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
     the strobe) does not take that path. No ROM, VM, web bridge or hardware
     change. The game runs at the 3RIC clock.
   - **Acceptance and limits:** see [`docs/porting-logs/shamus.md`](../docs/porting-logs/shamus.md).
+- **221B Baker Street SD-card port:** `codegen/tools/port-221b.mjs <disks> <out>`
+  produces a local `BAKER/` directory. Use `CD BAKER`, `BRUN 221B0800.PRG 0800`.
+  The loader replaces the Applesoft greeting and first three disk reads, installing
+  the four contiguous KMA binaries at `$64A8-$A914`, the file adapter at `$B800`
+  and the Seven Cities NMI/IRQ resident at `$CF00`. Enter the game's setup at `$69C5`
+  with the BASIC overlay off (`$C007`, `$CAFE = 0`).
+  - **Storage:** replace binary open `$6797` and read-next-byte `$66A6`, not the
+    game's screen, case or quiz interpreters. Map the game's names to exact FAT
+    names and lengths. Use the current directory and the ROM's `fat32_open_cd`,
+    `fat32_finddirent`, `fat32_opendirent` and `fat32_file_readbyte`. Preserve
+    the game's explicit load destinations, byte count and carry/X EOF convention;
+    stop visibly on a missing or wrong-sized file or early FAT-chain EOF.
+    Hard SD failures that halt inside the ROM cannot return to the adapter.
+    Check 11 entry bytes of each FAT routine and the NMI proxy through its
+    banked jump at startup. All files are read-only.
+    Select set 1 or 2 in place of flipping the disk. Each set supplies its own
+    menu, 30-entry index, eight case groups and eight quiz groups; illustration and
+    board files are common. A wrong solution reloads the same case. A win returns
+    to setup with an empty stack. No physical disk swaps or contiguous files required.
+  - **Board and input:** the game reads compressed tiles through both language-card
+    banks. Relocate the tiles that would overlap the RAM vectors or bank signature
+    into the main-RAM tile file and adjust their table offsets. Keep the keyboard
+    on `$C000/$C010`. In joystick mode sample both SNES pads on VIA1 port B for
+    one step per D-pad press, B/X for roll or confirm and A/Y for the map.
+    Detect presses on each port before combining them.
+    The game renders its own hi-res pages and toggles `$C030` at the 3RIC clock.
+    No ROM, emulator, web or hardware change.
+  - **Acceptance and limits:** see [`docs/porting-logs/221b-baker-street.md`](../docs/porting-logs/221b-baker-street.md).
 - **Bouncing Ball (scottybe's community contribution):** the canonical source remains
   `web/programs/bouncing-ball.s`, loaded at `$0800` by the gallery, assembler, or
   `BRUN BOUNCE.PRG 0800`. Its 114-vertex, 128-face checkerboard sphere is transformed,
@@ -1128,6 +1156,7 @@ audio`; the program separately writes its editor and playhead into text video RA
 | Lemonade Stand PRG | Experimental / emulator-verified | `codegen/tools/port-lemonade.test.mjs` checks the retokenizer. With `LEMONADE_DSK`, the owner disk plays through the lo-res title, one player and the first day's sales (`GLASSES SOLD`). A full season, the thunderstorm and the physical board are open. The speaker is about 1.54x the Apple II pitch; the ROM `FMULT` bug is unpatched. See [`docs/porting-logs/lemonade-stand.md`](../docs/porting-logs/lemonade-stand.md). |
 | Defender PRG | Experimental / emulator-verified | `codegen/tools/port-defender.test.mjs` assembles the loader and checks the patch sites. With `DEFENDER_DSK`, the original disk draws the hires title, paces the attract poll, starts a wave on Return, climbs on A, and faces left and fires from the pad. A finished wave, the re-enabled paddle path and the physical board are open. Speaker clicks stay at the 3RIC clock. See [`docs/porting-logs/defender.md`](../docs/porting-logs/defender.md). |
 | Shamus SD-card port | Experimental / emulator-verified | `codegen/tools/port-shamus.test.mjs` drives the real loader on the ROM DOS with a synthetic card (game at `$0A00`, trampoline `JSR`, monitor page, vectors, zero page from bank 2, `$9600` from bank 1, and a wrong snapshot refused). With `SHAMUS_DISK`, the original disk resumes at `$8234`, reaches the difficulty menu and draws room 0. A cleared room, the paddles and the physical board are open; requires contiguous files and the current ROM's SD routines. The game runs at the 3RIC clock. See [`docs/porting-logs/shamus.md`](../docs/porting-logs/shamus.md). |
+| 221B Baker Street SD-card port | Experimental / emulator-verified | `codegen/tools/port-221b.test.mjs` boots via ROM DOS. With `BAKER_DISKS`: title, strobe during banked drawing, clue, badge, quiz, rating, replay, set 2 retry, both SNES ports and NMI restoration of both banks. Both sets played to rating in WASM; no physical-board trial. |
 | 6502 program library | Ongoing | `codegen/programs/`, `emulator/AICodeGen/` (games/demos). |
 | Bouncing Ball | Implemented / cycle-guarded | 5,376-byte standalone image; 419,704 mean / 438,580 worst cycles over 128 pixel-identical frames, an 11.47x mean speedup over PR #58 and 14% faster than the first optimized version. `codegen/tools/bouncing-ball.test.mjs` covers motion/page history, all signed-byte products, 4,096 independent angle pairs, 512 independent complete rasters, every restore alignment, extreme positions, memory boundaries, keyboard exit, and ROM WOZ boot. |
 | 3RIC Groovebox | Shipped | Six-voice, 16-step Mockingboard sequencer; gamepad/keyboard editing and timer-driven stereo sound. `codegen/tools/groovebox.test.mjs` covers real stereo PCM, all controls, fractional tempo, clean exit, and a dense-step/input deadline below 6,556 cycles. |
