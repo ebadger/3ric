@@ -81,6 +81,7 @@ pwsh codegen\tools\port-ultima1.native.ps1  # Ultima I pad glue: real PS/2 frame
 & $node codegen\tools\port-wizardry1.test.mjs # Wizardry I block driver on ROM DOS + SD, 3 cluster layouts (WIZ1_DISKS = real disks)
 pwsh codegen\tools\port-wizardry1.native.ps1  # Wizardry I resident through the native PS/2 harness (MSVC)
 & $node codegen\tools\port-dirtbike.test.mjs  # Dirt Bike SD files, pads, Apple II speed on ROM DOS (DIRTBIKE_DSK = real disk)
+& $node codegen\tools\port-lisa.test.mjs  # FAT32 source I/O; set LISA_DISK to lisa.gz for the original editor and assembler
 ```
 
 C++ CPU unit tests (`emulator/Badger6502VMTest`, MSTest): **Test → Run All Tests** in
@@ -208,6 +209,11 @@ secrets. Nothing to configure and nothing to commit. (The only "secret" is the s
   `codegen\tools\patch-archon.mjs` creates a separate local WOZ without changing the
   ROM or VM. Native PS/2/LED and WASM board/combat checks pass; hardware confirmation
   remains open. See [`docs/porting-logs/archon.md`](../docs/porting-logs/archon.md).
+- **LISA 2.5D (local SD-card port):** `node codegen\tools\port-lisa.mjs <lisa.gz> <out>`
+  builds `LISA\LISA0800.PRG`. Copy the folder to a FAT32 card, `CD LISA`,
+  `BRUN LISA0800.PRG 0800`, then `?`. The guest can edit, assemble, save/load
+  source, run in RAM and export DOS programs. The image is not on the shipped
+  card. [Walkthrough and limits](../docs/porting-logs/lisa.md).
 - **Ultima V (SD-card port, experimental):** `node codegen\tools\port-ultima5.mjs <disks> <out>`
   converts the owner's eight ProDOS disk sides into a `U5\` folder; copy it to the
   card, then `CD U5` and `BRUN U5.PRG 0800`. Game data stays local. A shim replaces

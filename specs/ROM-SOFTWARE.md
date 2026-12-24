@@ -57,6 +57,23 @@ from a micro-SD card, a Disk II floppy, or the in-browser assembler.
   Files that are not that initial `BRUN` (snapshots, disk images, save data) are 8.3
   only and do not embed an address (`SNAP.BIN`, `GAME.BIN`). Folders already described
   below predate this rule; apply it when preparing a card for the machine and for new ports.
+- **LISA 2.5D on 3RIC DOS:** build `LISA/LISA0800.PRG` locally from the owner's
+  48K `ASM.CODE` (`lisa.gz`). `CD LISA`, then `BRUN LISA0800.PRG 0800` installs
+  the editor/assembler at `$6000` and a 65C02 adapter above its workspace with
+  BASIC off, upper ROM visible and the ROM keyboard NMI active. No DOS 3.3,
+  host assembly service, firmware or memory-map change.
+  - Keyboard → LISA line editor/tokenizer → source at `$1800` (8 KiB window)
+    → LISA's own passes → object RAM `$0800-$17FF` → listing via ROM screen I/O.
+    `I` enters lines; Ctrl-E or a lone `.` and Return finish insertion. `L`, `D`,
+    `M`, `N` and `A` retain list, delete, modify, new and assemble. `?` gives help.
+  - `SAVE name` and `LOAD name` round-trip tokenized `.LIS` source in the current
+    FAT32 directory. Validate staged records before replacing the buffer.
+    `WRITE name` and `RUN` assemble afresh; do not export or run a failed,
+    empty or out-of-window assembly. `WRITE` creates a headerless `.PRG` for
+    DOS `BRUN`; `RUN` calls the program in RAM (`RTS` returns to LISA).
+    `Q` returns to DOS in the same directory. Use short base names; creates
+    refuse existing files. Apple DOS pass-through and multi-file assembly are
+    unsupported. Card contents and user machine code are trusted.
 - **Archon compatibility experiment:** an image-specific, disk-only adapter for the
   owner-supplied WOZ2 with SHA-256
   `a7722abdfc42ef7372b5183283b6f55464c3817b1c855256186cb5c30e600c8d`.
@@ -1074,6 +1091,7 @@ audio`; the program separately writes its editor and playhead into text video RA
 |------|--------|-------|
 | 3RIC Talks v1 challenge contract | Implemented; no engines yet | Original dual-AY TTS, bank-aware RAM rules, reusable ABI and separate source/PR submissions. No speech or hardware result claimed. |
 | System ROM (monitor / DOS shell / FAT32) | Shipped | `badger6502.bin`; boots to monitor. |
+| LISA 2.5D SD port | Experimental / emulator-verified | Original 48K editor, assembly, `RUN`, source save/reload and standalone `BRUN` on the ROM DOS. No board trial. [Usage and limits](../docs/porting-logs/lisa.md). |
 | Microsoft BASIC | Shipped | `$9000–$BFFF`; not Applesoft (known gap). |
 | Font ROM | Shipped | `fontrom.dat`. |
 | Disk II boot PROM | Shipped | `$C600`; boots self-booting WOZ images. |
