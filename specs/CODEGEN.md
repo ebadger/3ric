@@ -25,6 +25,7 @@ graphics / registers → produce a `.PRG` that also `BRUN`s on real hardware.
 | `run6502.mjs` | CLI: assemble/load → run → apply checks → emit `.PRG` + verdict (exit 0 only if it halted cleanly and every check passed). |
 | `gen_platform_ref.mjs` | Regenerates `platform/platform-ref.{md,json}` from `vm.h` + `badger6502.dbg`. |
 | `patch-archon.mjs` | Exact-image local WOZ compatibility patcher; see `ROM-SOFTWARE.md`. Contains only adapter code and guarded replacements, never downloads game assets, and refuses input overwrite or fingerprint/sector validation failure. |
+| `patch-halley.mjs` | Exact-image local DSK-to-WOZ compatibility patcher; see `ROM-SOFTWARE.md`. Removes unsupported vertical-blank polling and restores full input sampling in hyperspace, with fingerprint/preimage guards and exclusive output creation. |
 | `patch-ballblazer.mjs` | Exact-image local DOS-order DSK/gzip to bootable-WOZ port; see `ROM-SOFTWARE.md`. Extracts the supplied binary, installs guarded bank-safe keyboard/two-pad support and reuses `wozgen.mjs`; never downloads or commits game assets. |
 | `port-ultima5.mjs` | Converts the eight Ultima V ProDOS disk sides into a micro-SD `U5/` folder (`U5.PRG` + one folder per disk, with repacked `SONGnn` music files); see `ROM-SOFTWARE.md`. Uses `ultima5/prodos.mjs` (read-only ProDOS reader), `ultima5/music.mjs` (repacks and losslessly compresses the 128K edition's songs - duration re-encoding, phrase subroutines, a replay check against the original - and derives the player's tables from the user's `MUDR`) and, for tests, `ultima5/fat32.mjs` (builds a sparse FAT32 card for the WASM SD mock; options for larger clusters, fragmented files and FAT entries with the reserved bits set). Game data never enters the repository. |
 | `port-sevencities.mjs` | Converts the Seven Cities of Gold program and map disk images into a micro-SD `7CITIES/` folder (`7CITIES.PRG`, `GAME.BIN`, `PROGRAM.DSK`, `MAP.DSK`); see `ROM-SOFTWARE.md`. Reproduces the boot loader's decryption and the game's relocation, applies byte-guarded patches, and refuses an existing output folder. Game data never enters the repository. |
@@ -111,6 +112,11 @@ screen (decode `$0400`, 40×24 interleaved), graphics (`renderFrame()` RGBA), CP
   checksums and exact preimages before changing data. Re-encode only changed sector
   data fields; do not rebuild a supplied disk into a different track layout. Synthetic
   fixtures must cover malformed input, round trips and unchanged surrounding bits.
+- Halley Project patching starts from a checked DOS-order DSK, not an existing
+  WOZ bitstream. Only the specified instruction bytes may change before
+  `buildWozFromDsk` encodes it. Optional owner-image integration must verify all
+  560 decoded sector payloads against those exact edits and exercise hyperspace;
+  a title or ordinary-flight screenshot is not sufficient acceptance.
 - The Ballblazer importer accepts only the documented uncompressed disk fingerprint,
   caps gzip expansion at one 143,360-byte disk and validates the DOS binary's sector
   chain and load extent. It creates a new self-booting image rather than pretending
@@ -150,6 +156,7 @@ breakpoints and current-PC highlighting.
 | `harness` + `run6502` validation loop | Shipped | serial/text/gfx/register checks + `.PRG`. |
 | `gen_platform_ref` platform reference | Shipped | from `vm.h` + `badger6502.dbg`. |
 | Archon local WOZ patching | Experimental / emulator-verified | `patch-archon.test.mjs` covers synthetic editor fixtures and optional owner-supplied-disk gameplay; `patch-archon.test.ps1` covers native PS/2 timing and LED commands. Both game images stay outside the repository. |
+| Halley Project local DSK patching | Experimental / emulator-verified | `patch-halley.test.mjs --dsk <original.dsk>` checks all 560 sectors, exclusive output, original failure reproductions, unchanged ordinary-flight frames and repeated hyperspace/exit controls with high `$C019`. Without the private image, integration is explicitly skipped. No game assets or new emulator behavior. |
 | Ballblazer local DSK/gzip porting | Experimental / emulator-verified | `patch-ballblazer.test.mjs` covers synthetic guards and optional supplied-disk gameplay; `patch-ballblazer.test.ps1` covers native PS/2/SNES input. Shared receiver extraction preserves all Archon payload bytes. Generated games remain local. |
 | Ultima V SD-card converter | Experimental / emulator-verified | `port-ultima5.test.mjs` covers the ProDOS reader, the guarded patches (keyboard and 46 music sites), the full shim on the ROM FAT32 routines with synthetic volumes, SNES pads, a synthetic two-region song played end to end, the song packer and the stale-folder check;
  `U5_DISKS` adds an original-disk title boot with the music timer running.
