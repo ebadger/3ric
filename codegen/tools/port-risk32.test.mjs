@@ -1,11 +1,11 @@
-// After web/build.ps1: node codegen/tools/port-risk.test.mjs
+// After web/build.ps1: node codegen/tools/port-risk32.test.mjs
 // Set RISK_DSK to also play the owner-supplied v1.4 disk.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { assemble } from "./asm6502.mjs";
 import harness from "./harness.cjs";
 import { buildSparseFat32 } from "./ultima5/fat32.mjs";
-import { buildFolder, buildGlue, PRG } from "./port-risk.mjs";
+import { buildFolder, buildGlue, PRG } from "./port-risk32.mjs";
 
 function type(vm, keys) {
   for (const c of keys) {
@@ -15,7 +15,7 @@ function type(vm, keys) {
 }
 
 function launch(vm) {
-  type(vm, "CD RISK\r");
+  type(vm, "CD RISK32\r");
   vm.runCycles(1_000_000);
   type(vm, "BRUN RISK0800.PRG 0800\r");
 }
@@ -68,7 +68,7 @@ for (let i = 95; i < 98; i++) saves.fill(i, i * 512, (i + 1) * 512);
 for (const options of [{}, { sectorsPerCluster: 8, totalSectors: 600000 },
                        { sectorsPerCluster: 64, totalSectors: 4300000 }]) {
   const names = ["RISK.BIN", "SAVES.BIN"];
-  const sd = Buffer.from(buildSparseFat32({ RISK: files }, { ...options, fragment: names, reservedBits: names }));
+  const sd = Buffer.from(buildSparseFat32({ RISK32: files }, { ...options, fragment: names, reservedBits: names }));
   const { vm } = await harness.boot({ sd });
   launch(vm);
   // A round-trip alone could pass with a consistently wrong sector map.
@@ -98,7 +98,7 @@ for (const options of [{}, { sectorsPerCluster: 8, totalSectors: 600000 },
   console.log(`PASS overlay and save I/O: fragmented files, ${options.sectorsPerCluster ?? 1}-sector clusters`);
 }
 
-const card = (changes) => Buffer.from(buildSparseFat32({ RISK: { ...files, ...changes } }));
+const card = (changes) => Buffer.from(buildSparseFat32({ RISK32: { ...files, ...changes } }));
 async function refused(message, sd, beforeLaunch) {
   const s = await harness.boot({ sd });
   if (beforeLaunch) beforeLaunch(s.vm);
@@ -110,7 +110,7 @@ async function refused(message, sd, beforeLaunch) {
   assert.ok(s.textScreen().join("\n").includes(message), s.textScreen().join("\n"));
   s.vm.delete();
 }
-await refused("RISK.BIN MISSING", buildSparseFat32({ RISK: { [PRG]: files[PRG] } }));
+await refused("RISK.BIN MISSING", buildSparseFat32({ RISK32: { [PRG]: files[PRG] } }));
 await refused("RISK.BIN MISSING", card({ "RISK.BIN": Buffer.alloc(files["RISK.BIN"].length) }));
 await refused("SAVES.BIN MISSING", card({ "SAVES.BIN": saves.subarray(0, -1) }));
 const badIndex = Buffer.from(saves);
@@ -138,7 +138,7 @@ console.log("PASS refusals: wrong disk, missing/incorrect overlays, invalid or r
 
 if (process.env.RISK_DSK) {
   const game = buildFolder(fs.readFileSync(process.env.RISK_DSK));
-  const s = await harness.boot({ sd: buildSparseFat32({ RISK: game }) });
+  const s = await harness.boot({ sd: buildSparseFat32({ RISK32: game }) });
   const { vm } = s;
   function title() {
     launch(vm);

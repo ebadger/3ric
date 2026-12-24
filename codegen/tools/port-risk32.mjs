@@ -1,5 +1,5 @@
-// node codegen/tools/port-risk.mjs <RISK.DSK> <output-dir>
-// Copy the resulting RISK folder to FAT32. CD RISK, BRUN RISK0800.PRG 0800.
+// node codegen/tools/port-risk32.mjs <RISK.DSK> <output-dir>
+// Copy the resulting RISK32 folder to FAT32. CD RISK32, BRUN RISK0800.PRG 0800.
 // Both the input and the generated game are local, not repository assets.
 
 import { createHash } from "node:crypto";
@@ -35,14 +35,14 @@ return_to_dos:
   const layout = equates({ GAME_TABLE: 0xf000, SAVE_TABLE: 0xf400, GAME_SECTORS, SAVE_SECTORS });
   const shim = assemble(layout + equates({
     READ_CARD: b.READ_CARD, WRITE_CARD: b.WRITE_CARD, RETURN_TO_DOS: b.RETURN_TO_DOS,
-  }) + source("risk/shim"));
+  }) + source("risk32/shim"));
   const pages = Math.ceil(shim.bytes.length / 256);
   if (shim.org !== 0xe000 || SHIM + pages * 256 > INIT) throw new Error("Risk shim overlaps initializer");
   const loader = assemble(layout + equates({
     RES_IMAGE: RES, SHIM_IMAGE: SHIM, SHIM_PAGES: pages, INIT, SYS,
     NMI_ENTRY: r.NMI_ENTRY, IRQ_ENTRY: r.IRQ_ENTRY, LC_SOFT: r.LC_SOFT,
     RETURN_TO_DOS: b.RETURN_TO_DOS, READ_GAME: shim.symbols.READ_GAME, READ_SAVE: shim.symbols.READ_SAVE,
-  }) + source("risk/loader") + `\ngame_tag: .text "${GAME_TAG}"\nsave_tag: .text "${SAVE_TAG}"\n`);
+  }) + source("risk32/loader") + `\ngame_tag: .text "${GAME_TAG}"\nsave_tag: .text "${SAVE_TAG}"\n`);
   if (loader.org !== ORG || ORG + loader.bytes.length > RES) throw new Error("Risk loader overlaps resident");
 
   const prg = Buffer.alloc(SYS + 0xa00 - ORG);
@@ -114,13 +114,13 @@ export function buildFolder(disk) {
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const [disk, out] = process.argv.slice(2);
   if (!disk || !out) {
-    console.error("usage: node codegen/tools/port-risk.mjs <RISK.DSK> <output-dir>");
+    console.error("usage: node codegen/tools/port-risk32.mjs <RISK.DSK> <output-dir>");
     process.exit(2);
   }
   const files = buildFolder(fs.readFileSync(disk));
-  const folder = path.join(out, "RISK");
+  const folder = path.join(out, "RISK32");
   fs.mkdirSync(out, { recursive: true });
   fs.mkdirSync(folder); // never replace an existing card's saves
   for (const [name, bytes] of Object.entries(files)) fs.writeFileSync(path.join(folder, name), bytes, { flag: "wx" });
-  console.log(`Copy ${folder} to the FAT32 card, then CD RISK and BRUN ${PRG} 0800`);
+  console.log(`Copy ${folder} to the FAT32 card, then CD RISK32 and BRUN ${PRG} 0800`);
 }

@@ -1,18 +1,21 @@
-# Risk v1.4 on 3RIC DOS
+# Risk v1.4 on 3RIC DOS (RISK32)
 
 **2026-12-23. Keyboard play, emulator-verified.** This is a converter for the
 owner's Apple II disk, not a replacement game. The disk and output stay local.
 
 ```powershell
-node codegen\tools\port-risk.mjs .\RISK.DSK .\out
+node codegen\tools\port-risk32.mjs .\RISK.DSK .\out
 ```
 
-Copy `out\RISK` to the root of a FAT32 micro-SD card, keeping all three files
-together. The converter refuses an existing `RISK` folder. If updating a card,
+Copy `out\RISK32` to the root of a FAT32 micro-SD card, keeping all three files
+together. The converter refuses an existing `RISK32` folder. If updating a card,
 back up **`SAVES.BIN`** first: the generated one starts empty.
+If you already made this version in `RISK` with `SAVES.BIN`, rename that whole
+folder to `RISK32` before adding the other `RISK` port. Its `SAVES.DAT`, loader
+and overlay image use a different layout. Do not mix files between the two.
 
 ```text
-CD RISK
+CD RISK32
 BRUN RISK0800.PRG 0800
 ```
 
@@ -72,7 +75,7 @@ interrupt a write during play. In-place saves are not power-loss atomic.
 ```powershell
 pwsh web\build.ps1
 $env:RISK_DSK = (Resolve-Path .\RISK.DSK).Path
-node codegen\tools\port-risk.test.mjs
+node codegen\tools\port-risk32.test.mjs
 ```
 
 Without the disk the test boots a synthetic program via `BRUN`, checks actual
